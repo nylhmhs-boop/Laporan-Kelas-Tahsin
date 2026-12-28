@@ -1,0 +1,251 @@
+import { useState } from 'react';
+import { ShieldAlert } from 'lucide-react';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { ToastProvider } from './components/Toast';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { LoginPage } from './components/LoginPage';
+import { AppLayout } from './components/AppLayout';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { useTahsinData } from './hooks/useTahsinData';
+import { getWibDateKey, getWibMonthKey } from './lib/wib';
+import { DashboardPage } from './pages/DashboardPage';
+import { StudentsPage } from './pages/StudentsPage';
+import { AttendancePage } from './pages/AttendancePage';
+import { ActivitiesPage } from './pages/ActivitiesPage';
+import { SaturdayDevelopmentPage } from './pages/SaturdayDevelopmentPage';
+import { MonthlyRecapPage } from './pages/MonthlyRecapPage';
+import { ReportsPage } from './pages/ReportsPage';
+import { SettingsPage } from './pages/SettingsPage';
+import { MenuKey } from './types';
+
+const PAGE_TITLES: Record<MenuKey, string> = {
+  dashboard: 'Dashboard Kelas Tahsin',
+  students: 'Data Master Santri & Santriwati',
+  'attendance-0800': 'Absensi Sesi 1 — 08.00 WIB',
+  'attendance-1030': 'Absensi Sesi 2 — 10.30 WIB',
+  'attendance-1400': 'Absensi Sesi 3 — 14.00 WIB',
+  activities: 'Aktivitas di Kelas',
+  saturday: 'Perkembangan Hari Sabtu',
+  monthly: 'Rekapitulasi Bulanan',
+  reports: 'Laporan PDF, Excel & Cetak',
+  settings: 'Pengaturan Sistem',
+};
+
+function TahsinShell() {
+  const { user, profile, authReady, isAdmin, isVerified, logout } = useAuth();
+  const [activeMenu, setActiveMenu] = useState<MenuKey>('dashboard');
+
+  const todayKey = getWibDateKey();
+  const [selectedDate, setSelectedDate] = useState<string>(todayKey);
+  const [monthYear, setMonthYear] = useState<{ year: number; month: number }>(() => ({
+    year: parseInt(todayKey.slice(0, 4), 10),
+    month: parseInt(todayKey.slice(5, 7), 10),
+  }));
+
+  // Determine active monthKey based on current menu so queries stay strictly bounded
+  const activeMonthKey =
+    activeMenu === 'dashboard'
+      ? getWibMonthKey(todayKey)
+      : activeMenu === 'monthly' || activeMenu === 'reports'
+      ? `${monthYear.year}-${String(monthYear.month).padStart(2, '0')}`
+      : getWibMonthKey(selectedDate);
+
+  const data = useTahsinData(authReady, user?.uid, isVerified, isAdmin, activeMonthKey);
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-[#F7F5F0] flex flex-col items-center justify-center p-6">
+        <div className="w-10 h-10 border-4 border-[#E6E1D6] border-t-[#065F46] rounded-full animate-spin mb-4" />
+        <p className="text-sm font-medium text-[#52605B]">Memuat Sistem Kelas Tahsin...</p>
+      </div>
+    );
+  }
+
+  if (!user || !isVerified) {
+    return <LoginPage />;
+  }
+
+  // Account deactivated check
+  if (profile && !profile.isActive && !isAdmin) {
+    return (
+      <div className="min-h-screen bg-[#F7F5F0] flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white border border-[#E6E1D6] rounded-2xl p-8 text-center">
+          <div className="w-12 h-12 rounded-full bg-red-50 text-red-700 flex items-center justify-center mx-auto mb-4">
+            <ShieldAlert className="w-6 h-6" />
+          </div>
+          <h1 className="text-lg font-bold text-[#1C2522] mb-2">Akun Dinonaktifkan</h1>
+          <p className="text-sm text-[#52605B] leading-relaxed mb-6">
+            Akses akun Anda sedang dinonaktifkan oleh Administrator Pondok Qur&apos;an Para Sahabat.
+            Silakan hubungi Admin untuk mengaktifkan kembali.
+          </p>
+          <button
+            type="button"
+            onClick={logout}
+            className="px-5 py-2.5 bg-[#065F46] text-white text-sm font-semibold rounded-lg hover:bg-[#044634] cursor-pointer"
+          >
+            Keluar Akun
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const handleChangeDate = (newDate: string) => {
+    setSelectedDate(newDate);
+    setMonthYear({
+      year: parseInt(newDate.slice(0, 4), 10),
+      month: parseInt(newDate.slice(5, 7), 10),
+    });
+  };
+
+  const handleChangeMonthYear = (year: number, month: number) => {
+    setMonthYear({ year, month });
+  };
+
+  return (
+    <AppLayout
+      activeMenu={activeMenu}
+      onSelectMenu={setActiveMenu}
+      pageTitle={PAGE_TITLES[activeMenu]}
+    >
+      {activeMenu === 'dashboard' && (
+        <DashboardPage
+          todayKey={todayKey}
+          students={data.activeStudents}
+          attendance={data.attendance}
+          activities={data.activities}
+          weeklyRecords={data.weeklyRecords}
+          settings={data.settings}
+          loading={data.loadingStudents || data.loadingMonthData}
+          onNavigate={setActiveMenu}
+          onRefresh={data.refresh}
+        />
+      )}
+
+      {activeMenu === 'students' && (
+        <StudentsPage
+          students={data.students}
+          attendance={data.attendance}
+          activities={data.activities}
+          weeklyRecords={data.weeklyRecords}
+          loading={data.loadingStudents}
+          onRefresh={data.refresh}
+        />
+      )}
+
+      {activeMenu === 'attendance-0800' && (
+        <AttendancePage
+          session="08:00"
+          selectedDate={selectedDate}
+          onChangeDate={handleChangeDate}
+          students={data.activeStudents}
+          attendance={data.attendance}
+          activities={data.activities}
+          pondokName={data.settings.pondokName}
+          ustadzahName={data.settings.defaultUstadzahName}
+          loading={data.loadingStudents || data.loadingMonthData}
+          onRefresh={data.refresh}
+        />
+      )}
+
+      {activeMenu === 'attendance-1030' && (
+        <AttendancePage
+          session="10:30"
+          selectedDate={selectedDate}
+          onChangeDate={handleChangeDate}
+          students={data.activeStudents}
+          attendance={data.attendance}
+          activities={data.activities}
+          pondokName={data.settings.pondokName}
+          ustadzahName={data.settings.defaultUstadzahName}
+          loading={data.loadingStudents || data.loadingMonthData}
+          onRefresh={data.refresh}
+        />
+      )}
+
+      {activeMenu === 'attendance-1400' && (
+        <AttendancePage
+          session="14:00"
+          selectedDate={selectedDate}
+          onChangeDate={handleChangeDate}
+          students={data.activeStudents}
+          attendance={data.attendance}
+          activities={data.activities}
+          pondokName={data.settings.pondokName}
+          ustadzahName={data.settings.defaultUstadzahName}
+          loading={data.loadingStudents || data.loadingMonthData}
+          onRefresh={data.refresh}
+        />
+      )}
+
+      {activeMenu === 'activities' && (
+        <ActivitiesPage
+          selectedDate={selectedDate}
+          onChangeDate={handleChangeDate}
+          students={data.activeStudents}
+          attendance={data.attendance}
+          activities={data.activities}
+          pondokName={data.settings.pondokName}
+          ustadzahName={data.settings.defaultUstadzahName}
+          loading={data.loadingStudents || data.loadingMonthData}
+          onRefresh={data.refresh}
+        />
+      )}
+
+      {activeMenu === 'saturday' && (
+        <SaturdayDevelopmentPage
+          students={data.activeStudents}
+          weeklyRecords={data.weeklyRecords}
+          loading={data.loadingStudents || data.loadingWeekly}
+          onRefresh={data.refresh}
+        />
+      )}
+
+      {activeMenu === 'monthly' && (
+        <MonthlyRecapPage
+          year={monthYear.year}
+          month={monthYear.month}
+          onChangeMonthYear={handleChangeMonthYear}
+          students={data.activeStudents}
+          attendance={data.attendance}
+          activities={data.activities}
+          weeklyRecords={data.weeklyRecords}
+          loading={data.loadingStudents || data.loadingMonthData || data.loadingWeekly}
+          onRefresh={data.refresh}
+        />
+      )}
+
+      {activeMenu === 'reports' && (
+        <ReportsPage
+          selectedDate={selectedDate}
+          onChangeDate={handleChangeDate}
+          year={monthYear.year}
+          month={monthYear.month}
+          onChangeMonthYear={handleChangeMonthYear}
+          students={data.activeStudents}
+          attendance={data.attendance}
+          activities={data.activities}
+          weeklyRecords={data.weeklyRecords}
+          settings={data.settings}
+        />
+      )}
+
+      {activeMenu === 'settings' && (
+        <SettingsPage settings={data.settings} onRefresh={data.refresh} />
+      )}
+    </AppLayout>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <ToastProvider>
+        <AuthProvider>
+          <TahsinShell />
+          <OfflineIndicator />
+        </AuthProvider>
+      </ToastProvider>
+    </ErrorBoundary>
+  );
+}

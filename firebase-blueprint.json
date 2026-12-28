@@ -1,0 +1,225 @@
+{
+  "entities": {
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Marker document granting administrator privileges to a verified UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Non-PII staff profile for admin and ustadzah.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["admin", "ustadzah"] },
+        "isActive": { "type": "boolean" },
+        "photoUrl": { "type": "string", "minLength": 0, "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "isActive", "photoUrl", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII record for staff email and phone number.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "phone": { "type": "string", "minLength": 0, "maxLength": 30 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "phone", "createdAt", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Master record for Kelas Tahsin students.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentNumber": { "type": "integer" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "gender": { "type": "string", "enum": ["L", "P"] },
+        "photoUrl": { "type": "string", "minLength": 0, "maxLength": 600 },
+        "isActive": { "type": "boolean" },
+        "notes": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "studentNumber", "name", "gender", "photoUrl", "isActive", "notes", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Daily session attendance record (08:00, 10:30, or 14:00 WIB) per student.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "enum": ["tahsin-utama"] },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "month": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^\\d{4}-\\d{2}$" },
+        "session": { "type": "string", "enum": ["08:00", "10:30", "14:00"] },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["TEPAT_WAKTU", "TERLAMBAT", "ALFA", "IZIN", "SAKIT"] },
+        "note": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "recordedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recordedByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "recordedTimeWib": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "classId", "date", "month", "session", "studentId", "studentName", "status", "note", "recordedBy", "recordedByName", "recordedTimeWib", "createdAt", "updatedAt"]
+    },
+    "ClassroomActivity": {
+      "title": "ClassroomActivity",
+      "description": "Daily classroom behavior and focus record per student.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "enum": ["tahsin-utama"] },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "month": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^\\d{4}-\\d{2}$" },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "activity": { "type": "string", "enum": ["SUNGGUH_SUNGGUH", "TIDAK_MENYIMAK", "TIDUR_DI_KELAS", "MENGOBROL", "MELAMUN"] },
+        "note": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "recordedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recordedByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "recordedTimeWib": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "classId", "date", "month", "studentId", "studentName", "activity", "note", "recordedBy", "recordedByName", "recordedTimeWib", "createdAt", "updatedAt"]
+    },
+    "WeeklyDevelopment": {
+      "title": "WeeklyDevelopment",
+      "description": "Saturday weekly Tahsin evaluation per student.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "enum": ["tahsin-utama"] },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "month": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^\\d{4}-\\d{2}$" },
+        "year": { "type": "integer" },
+        "weekNumber": { "type": "integer" },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "quranReading": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "fluency": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "makharijulHuruf": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "tajwid": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "concentration": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "discipline": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "attitudeAndAdab": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "masteredSkills": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "needsImprovement": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "specialNote": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "nextWeekRecommendation": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "evaluation": { "type": "string", "enum": ["SANGAT_BAIK", "BAIK", "CUKUP", "PERLU_BIMBINGAN"] },
+        "recordedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recordedByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "recordedTimeWib": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "classId", "date", "month", "year", "weekNumber", "studentId", "studentName", "quranReading", "fluency", "makharijulHuruf", "tajwid", "concentration", "discipline", "attitudeAndAdab", "masteredSkills", "needsImprovement", "specialNote", "nextWeekRecommendation", "evaluation", "recordedBy", "recordedByName", "recordedTimeWib", "createdAt", "updatedAt"]
+    },
+    "MonthlyReport": {
+      "title": "MonthlyReport",
+      "description": "Saved monthly recap snapshot computed from live records.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "enum": ["tahsin-utama"] },
+        "year": { "type": "integer" },
+        "month": { "type": "integer" },
+        "monthKey": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^\\d{4}-\\d{2}$" },
+        "scopeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "totalSessionsFilled": { "type": "integer" },
+        "totalTepatWaktu": { "type": "integer" },
+        "totalTerlambat": { "type": "integer" },
+        "totalAlfa": { "type": "integer" },
+        "totalIzin": { "type": "integer" },
+        "totalSakit": { "type": "integer" },
+        "attendancePct": { "type": "number" },
+        "totalSungguhSungguh": { "type": "integer" },
+        "totalTidakMenyimak": { "type": "integer" },
+        "totalTidurDiKelas": { "type": "integer" },
+        "totalMengobrol": { "type": "integer" },
+        "totalMelamun": { "type": "integer" },
+        "weeklyCount": { "type": "integer" },
+        "summary": { "type": "string", "minLength": 0, "maxLength": 1500 },
+        "generatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "generatedByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "classId", "year", "month", "monthKey", "scopeId", "studentName", "totalSessionsFilled", "totalTepatWaktu", "totalTerlambat", "totalAlfa", "totalIzin", "totalSakit", "attendancePct", "totalSungguhSungguh", "totalTidakMenyimak", "totalTidurDiKelas", "totalMengobrol", "totalMelamun", "weeklyCount", "summary", "generatedBy", "generatedByName", "createdAt", "updatedAt"]
+    },
+    "PondokSettings": {
+      "title": "PondokSettings",
+      "description": "Official institution configuration for reports and signatures.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "pondokName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "programName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "address": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "headmasterName": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "defaultUstadzahName": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "academicYear": { "type": "string", "minLength": 4, "maxLength": 30 },
+        "semester": { "type": "string", "enum": ["Ganjil", "Genap"] },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "pondokName", "programName", "address", "headmasterName", "defaultUstadzahName", "academicYear", "semester", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Admin UID registry for RBAC lookups."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Staff display profiles without PII."
+    },
+    "/users/{uid}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Private staff PII (email and phone)."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Master records for the 18+ Kelas Tahsin students."
+    },
+    "/attendance/{recordId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Session attendance records keyed by YYYY-MM-DD_HHMM_studentId."
+    },
+    "/classroom_activities/{recordId}": {
+      "schema": { "$ref": "#/entities/ClassroomActivity" },
+      "description": "Daily classroom activity logs keyed by YYYY-MM-DD_studentId."
+    },
+    "/weekly_development/{recordId}": {
+      "schema": { "$ref": "#/entities/WeeklyDevelopment" },
+      "description": "Saturday weekly evaluation records keyed by YYYY-MM-DD_studentId."
+    },
+    "/monthly_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/MonthlyReport" },
+      "description": "Saved monthly summary reports keyed by YYYY-MM_scopeId."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PondokSettings" },
+      "description": "Institution letterhead and signature settings."
+    }
+  }
+}

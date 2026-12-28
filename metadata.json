@@ -1,0 +1,6 @@
+{
+  "name": "Sistem Laporan Harian Kelas Tahsin — Pondok Qur'an Para Sahabat",
+  "description": "Aplikasi monitoring kehadiran harian 3 sesi, aktivitas kelas, evaluasi perkembangan mingguan hari Sabtu, rekapitulasi bulanan otomatis, dan ekspor laporan PDF/Excel untuk 18 santri Kelas Tahsin Pondok Qur'an Para Sahabat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
