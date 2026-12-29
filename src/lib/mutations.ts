@@ -233,3 +233,19 @@ export async function updateStaffUser(
   });
   return res.user;
 }
+
+export async function updatePortalPasscodes(payload: {
+  admin?: string;
+  ustadzah?: string;
+  mudir?: string;
+}): Promise<{
+  ok: boolean;
+  updatedRoles: UserRole[];
+  portals: Record<UserRole, { configured: boolean; envEnabled: boolean }>;
+  token?: string;
+}> {
+  return apiRequest('/api/auth/portal-passcodes', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}

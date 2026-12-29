@@ -25,6 +25,7 @@ interface SaturdayDevelopmentPageProps {
   students: Student[];
   weeklyRecords: WeeklyDevelopmentRecord[];
   loading: boolean;
+  readOnly?: boolean;
   onRefresh?: () => Promise<void> | void;
 }
 
@@ -32,6 +33,7 @@ export function SaturdayDevelopmentPage({
   students,
   weeklyRecords,
   loading,
+  readOnly = false,
   onRefresh,
 }: SaturdayDevelopmentPageProps) {
   const { user, profile } = useAuth();
@@ -41,7 +43,7 @@ export function SaturdayDevelopmentPage({
   const todayDayName = getWibDayName();
   const isSaturday = isTodaySaturdayWib();
 
-  const [tab, setTab] = useState<'form' | 'history'>(isSaturday ? 'form' : 'history');
+  const [tab, setTab] = useState<'form' | 'history'>(!readOnly && isSaturday ? 'form' : 'history');
   const [selectedStudentId, setSelectedStudentId] = useState<string>('');
   const [search, setSearch] = useState('');
   const [historyFilterStudent, setHistoryFilterStudent] = useState<string>('ALL');
@@ -139,7 +141,7 @@ export function SaturdayDevelopmentPage({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !selectedStudent || !isSaturday) return;
+    if (readOnly || !user || !selectedStudent || !isSaturday) return;
 
     setSaving(true);
     try {
@@ -197,48 +199,52 @@ export function SaturdayDevelopmentPage({
               {isSaturday ? <CalendarCheck className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
             </div>
             <div>
-              <p className={`text-xs font-medium mb-0.5 ${isSaturday ? 'text-[#E8DCA8]' : 'text-[#8C6407]'}`}>
-                Menu Khusus Hari Sabtu · {formatIndonesianDate(todayKey, true)} (WIB)
+              <p className={`text-xs font-medium mb-0.5 ${isSaturday && !readOnly ? 'text-[#E8DCA8]' : 'text-[#8C6407]'}`}>
+                {readOnly ? 'Mode Pantau Mudir · Rekapan Mingguan' : 'Menu Khusus Hari Sabtu'} · {formatIndonesianDate(todayKey, true)} (WIB)
               </p>
               <h2 className="text-lg sm:text-xl font-bold">
                 Catatan Perkembangan Mingguan Santri
               </h2>
-              <p className={`text-sm mt-1 max-w-2xl ${isSaturday ? 'text-white/85' : 'text-[#52605B]'}`}>
-                {isSaturday
+              <p className={`text-sm mt-1 max-w-2xl ${isSaturday && !readOnly ? 'text-white/85' : 'text-[#52605B]'}`}>
+                {readOnly
+                  ? `Menampilkan seluruh riwayat evaluasi mingguan setiap hari Sabtu (${weeklyRecords.length} catatan tersimpan).`
+                  : isSaturday
                   ? `Formulir Pekan ke-${currentWeekNum} sedang dibuka. Progres pengisian: ${filledTodayIds.size}/${students.length} santri.`
                   : `Hari ini adalah hari ${todayDayName}. Formulir pengisian perkembangan mingguan hanya dapat diisi setiap hari Sabtu (WIB). Anda tetap dapat melihat seluruh riwayat evaluasi pekan sebelumnya di bawah ini.`}
               </p>
             </div>
           </div>
 
-          <div className="inline-flex p-1 bg-black/10 rounded-lg self-start shrink-0">
-            <button
-              type="button"
-              onClick={() => setTab('form')}
-              className={`px-3.5 py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                tab === 'form'
-                  ? 'bg-white text-[#065F46] shadow-xs'
-                  : isSaturday
-                  ? 'text-white/85 hover:text-white'
-                  : 'text-[#52605B] hover:text-[#1C2522]'
-              }`}
-            >
-              Formulir Sabtu
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('history')}
-              className={`px-3.5 py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                tab === 'history'
-                  ? 'bg-white text-[#065F46] shadow-xs'
-                  : isSaturday
-                  ? 'text-white/85 hover:text-white'
-                  : 'text-[#52605B] hover:text-[#1C2522]'
-              }`}
-            >
-              Riwayat Pekanan ({weeklyRecords.length})
-            </button>
-          </div>
+          {!readOnly && (
+            <div className="inline-flex p-1 bg-black/10 rounded-lg self-start shrink-0">
+              <button
+                type="button"
+                onClick={() => setTab('form')}
+                className={`px-3.5 py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  tab === 'form'
+                    ? 'bg-white text-[#065F46] shadow-xs'
+                    : isSaturday
+                    ? 'text-white/85 hover:text-white'
+                    : 'text-[#52605B] hover:text-[#1C2522]'
+                }`}
+              >
+                Formulir Sabtu
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('history')}
+                className={`px-3.5 py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  tab === 'history'
+                    ? 'bg-white text-[#065F46] shadow-xs'
+                    : isSaturday
+                    ? 'text-white/85 hover:text-white'
+                    : 'text-[#52605B] hover:text-[#1C2522]'
+                }`}
+              >
+                Riwayat Pekanan ({weeklyRecords.length})
+              </button>
+            </div>
+          )}
         </div>
       </section>
 
@@ -246,7 +252,7 @@ export function SaturdayDevelopmentPage({
         <div className="p-8 bg-white border border-[#E6E1D6] rounded-xl text-center text-sm text-[#72807A]">
           Memuat catatan perkembangan...
         </div>
-      ) : tab === 'form' ? (
+      ) : !readOnly && tab === 'form' ? (
         !isSaturday ? (
           <section className="bg-white border border-[#E6E1D6] rounded-xl p-10 text-center max-w-2xl mx-auto">
             <div className="w-12 h-12 rounded-full bg-[#FAF5E4] text-[#B8860B] flex items-center justify-center mx-auto mb-4">

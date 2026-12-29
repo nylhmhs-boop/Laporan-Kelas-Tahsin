@@ -1,5 +1,5 @@
 
-export type UserRole = 'admin' | 'ustadzah';
+export type UserRole = 'admin' | 'ustadzah' | 'mudir';
 export type Gender = 'L' | 'P';
 
 export type AttendanceSession = '08:00' | '10:30' | '14:00';

@@ -37,6 +37,7 @@ interface MonthlyRecapPageProps {
   activities: ClassroomActivityRecord[];
   weeklyRecords: WeeklyDevelopmentRecord[];
   loading: boolean;
+  readOnly?: boolean;
   onRefresh?: () => Promise<void> | void;
 }
 
@@ -49,6 +50,7 @@ export function MonthlyRecapPage({
   activities,
   weeklyRecords,
   loading,
+  readOnly = false,
   onRefresh,
 }: MonthlyRecapPageProps) {
   const { user, profile } = useAuth();
@@ -176,7 +178,7 @@ export function MonthlyRecapPage({
       <section className="bg-white border border-[#E6E1D6] rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <p className="text-xs font-medium text-[#B8860B] mb-0.5">
-            Kalkulasi Otomatis Data Aktual
+            {readOnly ? 'Mode Pantau Mudir · Rekapan Bulanan' : 'Kalkulasi Otomatis Data Aktual'}
           </p>
           <h2 className="text-lg sm:text-xl font-bold text-[#1C2522]">
             Rekapitulasi Bulanan · {formatMonthYear(year, month)}
@@ -224,15 +226,17 @@ export function MonthlyRecapPage({
             ))}
           </select>
 
-          <button
-            type="button"
-            onClick={handleSaveSnapshot}
-            disabled={saving || students.length === 0}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#065F46] rounded-lg hover:bg-[#044634] transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
-          >
-            <BookmarkCheck className="w-4 h-4" />
-            {saving ? 'Menyimpan...' : 'Simpan Arsip'}
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={handleSaveSnapshot}
+              disabled={saving || students.length === 0}
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#065F46] rounded-lg hover:bg-[#044634] transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
+            >
+              <BookmarkCheck className="w-4 h-4" />
+              {saving ? 'Menyimpan...' : 'Simpan Arsip'}
+            </button>
+          )}
         </div>
       </section>
 

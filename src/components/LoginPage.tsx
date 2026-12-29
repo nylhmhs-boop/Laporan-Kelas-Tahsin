@@ -1,17 +1,64 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, Lock, ShieldCheck, User as UserIcon } from 'lucide-react';
+import { BookOpen, Crown, Eye, EyeOff, Lock, Shield, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { UserRole } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
 import { useToast } from './Toast';
 
 const LOGIN_ARCH_IMG = '/src/assets/images/login_islamic_arch_1798460610190.jpg';
 const PONDOK_EMBLEM_IMG = '/assets/aistudio/WhatsApp_Image_2026-12-29_at_20.43.31_1271264a.jpeg';
 
+interface PortalConfig {
+  role: UserRole;
+  label: string;
+  title: string;
+  subtitle: string;
+  placeholder: string;
+  envKey: string;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+const PORTAL_LIST: PortalConfig[] = [
+  {
+    role: 'admin',
+    label: 'Admin',
+    title: 'Login Admin',
+    subtitle: 'Akses penuh pengelolaan data santri, laporan, pengaturan pondok, dan kode akses portal.',
+    placeholder: 'Masukkan kata sandi Admin',
+    envKey: 'ADMIN_PASSCODE',
+    icon: Shield,
+  },
+  {
+    role: 'ustadzah',
+    label: 'Ustadzah',
+    title: 'Login Ustadzah',
+    subtitle: 'Akses pencatatan absensi & aktivitas 3 sesi, evaluasi hari Sabtu, dan salin laporan WA.',
+    placeholder: 'Masukkan kata sandi Ustadzah',
+    envKey: 'USTADZAH_PASSCODE',
+    icon: BookOpen,
+  },
+  {
+    role: 'mudir',
+    label: 'Mudir',
+    title: 'Login Mudir',
+    subtitle: 'Akses khusus pemantauan rekapan harian, mingguan, dan bulanan Kelas Tahsin.',
+    placeholder: 'Masukkan kata sandi Mudir',
+    envKey: 'MUDIR_PASSCODE',
+    icon: Crown,
+  },
+];
+
 export function LoginPage() {
-  const { needsSetup, envAdminMisconfigured, setupAdmin, loginWithName } = useAuth();
+  const {
+    needsSetup,
+    envAdminMisconfigured,
+    portals,
+    setupAdminPasscode,
+    loginWithRole,
+  } = useAuth();
   const { notify } = useToast();
 
-  const [name, setName] = useState('');
+  const [selectedRole, setSelectedRole] = useState<UserRole>('ustadzah');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -19,40 +66,57 @@ export function LoginPage() {
   const [error, setError] = useState('');
   const [imgFailed, setImgFailed] = useState(false);
 
+  const activePortal =
+    PORTAL_LIST.find((p) => p.role === selectedRole) ?? PORTAL_LIST[0];
+  const isAdminFirstRunSetup = selectedRole === 'admin' && needsSetup;
+  const isRoleConfigured = portals[selectedRole]?.configured ?? false;
+
+  const handleSelectRole = (role: UserRole) => {
+    setSelectedRole(role);
+    setPassword('');
+    setConfirmPassword('');
+    setError('');
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (name.trim().length < 2) {
-      setError('Mohon masukkan nama lengkap (minimal 2 karakter).');
-      return;
-    }
+
     if (!password) {
       setError('Mohon masukkan kata sandi.');
       return;
     }
-    if (needsSetup && password.length < 5) {
-      setError('Kata sandi minimal 5 karakter.');
-      return;
-    }
-    if (needsSetup && password !== confirmPassword) {
-      setError('Konfirmasi kata sandi tidak sama. Mohon periksa kembali.');
-      return;
+    if (isAdminFirstRunSetup) {
+      if (password.trim().length < 4) {
+        setError('Kata sandi minimal 4 karakter.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Konfirmasi kata sandi tidak sama. Mohon periksa kembali.');
+        return;
+      }
     }
 
     setSubmitting(true);
     try {
-      if (needsSetup) {
-        await setupAdmin(name.trim(), password);
-        notify('Akun utama berhasil dibuat. Ahlan wa Sahlan!', 'success');
+      if (isAdminFirstRunSetup) {
+        await setupAdminPasscode(password);
+        notify('Kata sandi portal Admin berhasil dibuat. Ahlan wa Sahlan!', 'success');
       } else {
-        await loginWithName(name.trim(), password);
-        notify('Ahlan wa Sahlan, berhasil masuk ke sistem.', 'success');
+        const loggedRole = await loginWithRole(selectedRole, password);
+        const roleLabel =
+          loggedRole === 'admin'
+            ? 'Admin'
+            : loggedRole === 'mudir'
+            ? 'Mudir'
+            : 'Ustadzah';
+        notify(`Ahlan wa Sahlan, berhasil masuk sebagai ${roleLabel}.`, 'success');
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Gagal masuk ke sistem.';
       if (msg.toLowerCase().includes('tidak sesuai')) {
         setError(
-          `${msg} Gunakan nama lengkap akun (termasuk gelar jika terdaftar) dan pastikan huruf besar/kecil kata sandi sudah tepat.`
+          `${msg} Pastikan Anda memilih portal yang benar dan huruf besar/kecil kata sandi sudah tepat.`
         );
       } else {
         setError(msg);
@@ -123,14 +187,14 @@ export function LoginPage() {
           </div>
 
           <p className="text-xs text-white/60">
-            Zona Waktu Sistem: Asia/Jakarta (WIB) · Akses Khusus Ustadzah &amp; Admin
+            Zona Waktu Sistem: Asia/Jakarta (WIB) · Portal Admin, Ustadzah &amp; Mudir
           </p>
         </div>
       </div>
 
-      {/* Right login / first-run setup form */}
+      {/* Right 3-portal login form */}
       <div className="flex-1 flex items-center justify-center p-6 sm:p-10 lg:p-16">
-        <div className="w-full max-w-[440px]">
+        <div className="w-full max-w-[460px]">
           {/* Mobile header */}
           <div className="lg:hidden flex items-center gap-3 mb-8">
             <img
@@ -146,17 +210,47 @@ export function LoginPage() {
             </div>
           </div>
 
-          <div className="bg-white border border-[#E6E1D6] rounded-2xl p-7 sm:p-9">
+          <div className="bg-white border border-[#E6E1D6] rounded-2xl p-6 sm:p-9">
             <p className="text-xs font-medium text-[#B8860B] mb-1">
-              {needsSetup ? 'Pengaturan Awal Satu Kali' : 'Portal Admin & Ustadzah'}
+              Portal Masuk · Cukup Kata Sandi
             </p>
-            <h1 className="text-2xl font-bold text-[#1C2522] tracking-tight mb-1.5">
-              {needsSetup ? 'Buat Akun Utama' : 'Masuk ke Dashboard'}
+            <h1 className="text-2xl font-bold text-[#1C2522] tracking-tight mb-4">
+              {isAdminFirstRunSetup ? 'Atur Kata Sandi Admin' : activePortal.title}
             </h1>
-            <p className="text-sm text-[#52605B] mb-6 leading-relaxed">
-              {needsSetup
-                ? 'Tentukan nama dan kata sandi Ustadzah / Admin utama untuk mulai menggunakan aplikasi.'
-                : 'Masukkan nama Ustadzah atau Admin beserta kata sandi Anda.'}
+
+            {/* 3 Portal Role Tabs */}
+            <div
+              role="tablist"
+              aria-label="Pilih portal login"
+              className="grid grid-cols-3 gap-1.5 p-1.5 bg-[#F7F5F0] border border-[#E6E1D6] rounded-xl mb-5"
+            >
+              {PORTAL_LIST.map((portal) => {
+                const Icon = portal.icon;
+                const active = selectedRole === portal.role;
+                return (
+                  <button
+                    key={portal.role}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => handleSelectRole(portal.role)}
+                    className={`flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      active
+                        ? 'bg-[#065F46] text-white shadow-sm'
+                        : 'text-[#52605B] hover:text-[#1C2522] hover:bg-white/70'
+                    }`}
+                  >
+                    <Icon className={`w-4 h-4 ${active ? 'text-[#E8DCA8]' : 'text-[#065F46]'}`} />
+                    <span>{portal.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <p className="text-sm text-[#52605B] mb-5 leading-relaxed">
+              {isAdminFirstRunSetup
+                ? 'Tentukan kata sandi awal portal Admin. Setelah masuk, Anda dapat mengatur kata sandi Ustadzah dan Mudir melalui menu Pengaturan.'
+                : activePortal.subtitle}
             </p>
 
             {envAdminMisconfigured && (
@@ -164,19 +258,46 @@ export function LoginPage() {
                 role="alert"
                 className="mb-5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed"
               >
-                Konfigurasi akun server belum lengkap. Pastikan kedua variabel{' '}
-                <strong>ADMIN_NAME</strong> dan <strong>ADMIN_PASSCODE</strong> (minimal 4 karakter)
-                sudah diisi pada pengaturan hosting lalu muat ulang/redeploy.
+                Konfigurasi kata sandi server belum lengkap (minimal 4 karakter). Periksa variabel{' '}
+                <strong>ADMIN_PASSCODE</strong>, <strong>USTADZAH_PASSCODE</strong>, atau{' '}
+                <strong>MUDIR_PASSCODE</strong> pada pengaturan hosting lalu redeploy.
               </div>
             )}
 
-            {needsSetup && (
+            {isAdminFirstRunSetup && (
               <div className="mb-5 p-3.5 rounded-xl bg-[#FAF5E4] border border-[#E8DCA8] flex items-start gap-2.5 text-xs text-[#6B500B] leading-relaxed">
                 <ShieldCheck className="w-4 h-4 text-[#B8860B] shrink-0 mt-0.5" />
                 <span>
-                  Halaman ini hanya muncul satu kali sebelum akun utama tersimpan. Setelah dibuat,
-                  aplikasi langsung terkunci dengan nama dan kata sandi tersebut.
+                  Pengaturan awal satu kali sebelum kata sandi Admin tersimpan di server.
                 </span>
+              </div>
+            )}
+
+            {!isAdminFirstRunSetup && !isRoleConfigured && (
+              <div
+                role="status"
+                className="mb-5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed"
+              >
+                Kata sandi <strong>{activePortal.title}</strong> belum diatur.{' '}
+                {needsSetup ? (
+                  <>
+                    Silakan pilih tab{' '}
+                    <button
+                      type="button"
+                      onClick={() => handleSelectRole('admin')}
+                      className="font-bold underline cursor-pointer"
+                    >
+                      Admin
+                    </button>{' '}
+                    untuk pengaturan awal, atau atur variabel{' '}
+                    <strong>{activePortal.envKey}</strong> di server.
+                  </>
+                ) : (
+                  <>
+                    Atur melalui portal <strong>Admin → Pengaturan</strong> atau variabel server{' '}
+                    <strong>{activePortal.envKey}</strong>.
+                  </>
+                )}
               </div>
             )}
 
@@ -191,32 +312,11 @@ export function LoginPage() {
 
             <form onSubmit={handleSubmit} noValidate className="space-y-4">
               <div>
-                <label htmlFor="auth-name" className="block text-xs font-semibold text-[#1C2522] mb-1.5">
-                  Nama Ustadzah / Admin
-                </label>
-                <div className="relative">
-                  <UserIcon className="w-4 h-4 text-[#72807A] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    id="auth-name"
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Masukkan nama akun"
-                    maxLength={100}
-                    autoComplete="username"
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    enterKeyHint="next"
-                    required
-                    className="w-full pl-10 pr-3.5 py-2.5 text-base sm:text-sm bg-white border border-[#E6E1D6] rounded-lg text-[#1C2522] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#065F46]/25 focus:border-[#065F46]"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="auth-password" className="block text-xs font-semibold text-[#1C2522] mb-1.5">
-                  Kata Sandi
+                <label
+                  htmlFor="auth-password"
+                  className="block text-xs font-semibold text-[#1C2522] mb-1.5"
+                >
+                  Kata Sandi {activePortal.label}
                 </label>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-[#72807A] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -225,14 +325,18 @@ export function LoginPage() {
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder={needsSetup ? 'Minimal 5 karakter' : 'Masukkan kata sandi'}
-                    autoComplete={needsSetup ? 'new-password' : 'current-password'}
+                    placeholder={
+                      isAdminFirstRunSetup
+                        ? 'Minimal 4 karakter'
+                        : activePortal.placeholder
+                    }
+                    autoComplete={isAdminFirstRunSetup ? 'new-password' : 'current-password'}
                     autoCapitalize="none"
                     autoCorrect="off"
                     spellCheck={false}
-                    enterKeyHint={needsSetup ? 'next' : 'go'}
+                    enterKeyHint={isAdminFirstRunSetup ? 'next' : 'go'}
                     required
-                    minLength={needsSetup ? 5 : 1}
+                    minLength={isAdminFirstRunSetup ? 4 : 1}
                     className="w-full pl-10 pr-10 py-2.5 text-base sm:text-sm bg-white border border-[#E6E1D6] rounded-lg text-[#1C2522] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#065F46]/25 focus:border-[#065F46]"
                   />
                   <button
@@ -246,13 +350,13 @@ export function LoginPage() {
                 </div>
               </div>
 
-              {needsSetup && (
+              {isAdminFirstRunSetup && (
                 <div>
                   <label
                     htmlFor="auth-confirm-password"
                     className="block text-xs font-semibold text-[#1C2522] mb-1.5"
                   >
-                    Ulangi Kata Sandi
+                    Ulangi Kata Sandi Admin
                   </label>
                   <div className="relative">
                     <Lock className="w-4 h-4 text-[#72807A] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -268,7 +372,7 @@ export function LoginPage() {
                       spellCheck={false}
                       enterKeyHint="go"
                       required
-                      minLength={5}
+                      minLength={4}
                       className="w-full pl-10 pr-3.5 py-2.5 text-base sm:text-sm bg-white border border-[#E6E1D6] rounded-lg text-[#1C2522] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#065F46]/25 focus:border-[#065F46]"
                     />
                   </div>
@@ -277,21 +381,19 @@ export function LoginPage() {
 
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || (!isAdminFirstRunSetup && !isRoleConfigured)}
                 className="w-full py-2.5 px-4 bg-[#065F46] text-white text-sm font-semibold rounded-lg hover:bg-[#044634] transition-colors cursor-pointer disabled:opacity-50"
               >
                 {submitting
                   ? 'Memproses...'
-                  : needsSetup
-                  ? 'Simpan & Masuk ke Dashboard'
-                  : 'Masuk'}
+                  : isAdminFirstRunSetup
+                  ? 'Simpan & Masuk sebagai Admin'
+                  : `Masuk sebagai ${activePortal.label}`}
               </button>
             </form>
 
             <p className="mt-5 text-[11px] text-[#72807A] leading-relaxed text-center">
-              {needsSetup
-                ? 'Akun tambahan dapat dibuat kapan saja oleh Admin melalui menu Pengaturan.'
-                : 'Akses dilindungi dengan verifikasi server. Tidak ada nama atau kata sandi yang disimpan di browser.'}
+              Akses dilindungi dengan verifikasi server. Tidak ada kata sandi yang disimpan di browser.
             </p>
 
             <div className="mt-4 pt-4 border-t border-[#EFECE4]">

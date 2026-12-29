@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, RefreshCw, ShieldAlert } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider, useToast } from './components/Toast';
@@ -31,11 +31,37 @@ const PAGE_TITLES: Record<MenuKey, string> = {
   settings: 'Pengaturan Sistem',
 };
 
+const MUDIR_ALLOWED_MENUS = new Set<MenuKey>(['activities', 'saturday', 'monthly']);
+
+const MUDIR_PAGE_TITLES: Partial<Record<MenuKey, string>> = {
+  activities: 'Rekapan Harian Kelas Tahsin',
+  saturday: 'Rekapan Mingguan (Evaluasi Sabtu)',
+  monthly: 'Rekapan Bulanan Kelas Tahsin',
+};
+
 function TahsinShell() {
-  const { user, profile, authReady, isAdmin, isVerified, storageMode, clearSession, logout } =
-    useAuth();
+  const {
+    user,
+    profile,
+    authReady,
+    isAdmin,
+    isMudir,
+    isVerified,
+    storageMode,
+    clearSession,
+    logout,
+  } = useAuth();
   const { notify } = useToast();
   const [activeMenu, setActiveMenu] = useState<MenuKey>('dashboard');
+
+  useEffect(() => {
+    if (isMudir && !MUDIR_ALLOWED_MENUS.has(activeMenu)) {
+      setActiveMenu('activities');
+    }
+  }, [isMudir, activeMenu]);
+
+  const effectiveMenu: MenuKey =
+    isMudir && !MUDIR_ALLOWED_MENUS.has(activeMenu) ? 'activities' : activeMenu;
 
   const todayKey = getWibDateKey();
   const [selectedDate, setSelectedDate] = useState<string>(todayKey);
@@ -46,9 +72,9 @@ function TahsinShell() {
 
   // Determine active monthKey based on current menu so queries stay strictly bounded
   const activeMonthKey =
-    activeMenu === 'dashboard'
+    effectiveMenu === 'dashboard'
       ? getWibMonthKey(todayKey)
-      : activeMenu === 'monthly' || activeMenu === 'reports'
+      : effectiveMenu === 'monthly' || effectiveMenu === 'reports'
       ? `${monthYear.year}-${String(monthYear.month).padStart(2, '0')}`
       : getWibMonthKey(selectedDate);
 
@@ -117,11 +143,17 @@ function TahsinShell() {
     setMonthYear({ year, month });
   };
 
+  const currentPageTitle =
+    (isMudir ? MUDIR_PAGE_TITLES[effectiveMenu] : undefined) || PAGE_TITLES[effectiveMenu];
+
   return (
     <AppLayout
-      activeMenu={activeMenu}
-      onSelectMenu={setActiveMenu}
-      pageTitle={PAGE_TITLES[activeMenu]}
+      activeMenu={effectiveMenu}
+      onSelectMenu={(key) => {
+        if (isMudir && !MUDIR_ALLOWED_MENUS.has(key)) return;
+        setActiveMenu(key);
+      }}
+      pageTitle={currentPageTitle}
     >
       {effectiveStorageMode === 'ephemeral' && (
         <div
@@ -159,7 +191,7 @@ function TahsinShell() {
         </div>
       )}
 
-      {activeMenu === 'dashboard' && (
+      {!isMudir && effectiveMenu === 'dashboard' && (
         <DashboardPage
           todayKey={todayKey}
           students={data.activeStudents}
@@ -173,7 +205,7 @@ function TahsinShell() {
         />
       )}
 
-      {activeMenu === 'students' && (
+      {!isMudir && effectiveMenu === 'students' && (
         <StudentsPage
           students={data.students}
           attendance={data.attendance}
@@ -184,7 +216,7 @@ function TahsinShell() {
         />
       )}
 
-      {activeMenu === 'attendance-0800' && (
+      {!isMudir && effectiveMenu === 'attendance-0800' && (
         <AttendancePage
           session="08:00"
           selectedDate={selectedDate}
@@ -199,7 +231,7 @@ function TahsinShell() {
         />
       )}
 
-      {activeMenu === 'attendance-1030' && (
+      {!isMudir && effectiveMenu === 'attendance-1030' && (
         <AttendancePage
           session="10:30"
           selectedDate={selectedDate}
@@ -214,7 +246,7 @@ function TahsinShell() {
         />
       )}
 
-      {activeMenu === 'attendance-1400' && (
+      {!isMudir && effectiveMenu === 'attendance-1400' && (
         <AttendancePage
           session="14:00"
           selectedDate={selectedDate}
@@ -229,7 +261,7 @@ function TahsinShell() {
         />
       )}
 
-      {activeMenu === 'activities' && (
+      {effectiveMenu === 'activities' && (
         <ActivitiesPage
           selectedDate={selectedDate}
           onChangeDate={handleChangeDate}
@@ -239,21 +271,23 @@ function TahsinShell() {
           pondokName={data.settings.pondokName}
           ustadzahName={data.settings.defaultUstadzahName}
           loading={data.loadingStudents || data.loadingMonthData}
-          onNavigate={setActiveMenu}
+          onNavigate={isMudir ? undefined : setActiveMenu}
+          readOnly={isMudir}
           onRefresh={data.refresh}
         />
       )}
 
-      {activeMenu === 'saturday' && (
+      {effectiveMenu === 'saturday' && (
         <SaturdayDevelopmentPage
           students={data.activeStudents}
           weeklyRecords={data.weeklyRecords}
           loading={data.loadingStudents || data.loadingWeekly}
+          readOnly={isMudir}
           onRefresh={data.refresh}
         />
       )}
 
-      {activeMenu === 'monthly' && (
+      {effectiveMenu === 'monthly' && (
         <MonthlyRecapPage
           year={monthYear.year}
           month={monthYear.month}
@@ -263,11 +297,12 @@ function TahsinShell() {
           activities={data.activities}
           weeklyRecords={data.weeklyRecords}
           loading={data.loadingStudents || data.loadingMonthData || data.loadingWeekly}
+          readOnly={isMudir}
           onRefresh={data.refresh}
         />
       )}
 
-      {activeMenu === 'reports' && (
+      {!isMudir && effectiveMenu === 'reports' && (
         <ReportsPage
           selectedDate={selectedDate}
           onChangeDate={handleChangeDate}
@@ -282,7 +317,7 @@ function TahsinShell() {
         />
       )}
 
-      {activeMenu === 'settings' && (
+      {!isMudir && effectiveMenu === 'settings' && (
         <SettingsPage settings={data.settings} onRefresh={data.refresh} />
       )}
     </AppLayout>

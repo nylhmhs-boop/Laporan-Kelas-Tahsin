@@ -38,6 +38,12 @@ const NAV_ITEMS: NavItem[] = [
   { key: 'settings', label: 'Pengaturan', shortLabel: 'Pengaturan', icon: Settings },
 ];
 
+const MUDIR_NAV_ITEMS: NavItem[] = [
+  { key: 'activities', label: 'Rekapan Harian', shortLabel: 'Harian', icon: BookOpen },
+  { key: 'saturday', label: 'Rekapan Mingguan', shortLabel: 'Mingguan', icon: CalendarCheck },
+  { key: 'monthly', label: 'Rekapan Bulanan', shortLabel: 'Bulanan', icon: BarChart3 },
+];
+
 interface AppLayoutProps {
   activeMenu: MenuKey;
   onSelectMenu: (key: MenuKey) => void;
@@ -46,7 +52,7 @@ interface AppLayoutProps {
 }
 
 export function AppLayout({ activeMenu, onSelectMenu, pageTitle, children }: AppLayoutProps) {
-  const { user, profile, isAdmin, logout } = useAuth();
+  const { user, profile, isAdmin, isMudir, logout } = useAuth();
   const [wibTime, setWibTime] = useState(() => getWibTimeString());
   const [wibDate, setWibDate] = useState(() => getWibDateKey());
 
@@ -60,7 +66,8 @@ export function AppLayout({ activeMenu, onSelectMenu, pageTitle, children }: App
 
   const isSaturday = isTodaySaturdayWib();
   const displayName = profile?.displayName || user?.displayName || 'Pengguna';
-  const roleLabel = isAdmin ? 'Admin' : 'Ustadzah';
+  const roleLabel = isAdmin ? 'Admin' : isMudir ? 'Mudir' : 'Ustadzah';
+  const visibleNavItems = isMudir ? MUDIR_NAV_ITEMS : NAV_ITEMS;
 
   return (
     <div className="min-h-screen bg-[#F7F5F0] flex flex-col overflow-x-hidden">
@@ -70,7 +77,7 @@ export function AppLayout({ activeMenu, onSelectMenu, pageTitle, children }: App
         <div className="max-w-[1360px] mx-auto px-3.5 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3">
           <button
             type="button"
-            onClick={() => onSelectMenu('dashboard')}
+            onClick={() => onSelectMenu(isMudir ? 'activities' : 'dashboard')}
             className="flex items-center gap-2.5 sm:gap-3 min-w-0 text-left cursor-pointer"
           >
             <img
@@ -126,7 +133,7 @@ export function AppLayout({ activeMenu, onSelectMenu, pageTitle, children }: App
           className="bg-[#065F46] border-t border-white/10"
         >
           <div className="max-w-[1360px] mx-auto px-2 sm:px-6 lg:px-8 flex items-center gap-1 overflow-x-auto no-scrollbar">
-            {NAV_ITEMS.map((item) => {
+            {visibleNavItems.map((item) => {
               const Icon = item.icon;
               const active = activeMenu === item.key;
               return (

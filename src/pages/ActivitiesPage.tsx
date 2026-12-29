@@ -38,6 +38,7 @@ interface ActivitiesPageProps {
   ustadzahName?: string;
   loading: boolean;
   onNavigate?: (menu: MenuKey) => void;
+  readOnly?: boolean;
   onRefresh?: () => Promise<void> | void;
 }
 
@@ -57,6 +58,7 @@ export function ActivitiesPage({
   ustadzahName,
   loading,
   onNavigate,
+  readOnly = false,
 }: ActivitiesPageProps) {
   const [selectedSession, setSelectedSession] = useState<AttendanceSession>('08:00');
   const [search, setSearch] = useState('');
@@ -153,48 +155,50 @@ export function ActivitiesPage({
 
   return (
     <div className="space-y-6">
-      {/* Unified Input Notice Banner */}
-      <section className="bg-[#FAF5E4] border border-[#E8DCA8] rounded-xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <Info className="w-5 h-5 text-[#B8860B] shrink-0 mt-0.5" />
-          <div>
-            <p className="text-sm font-bold text-[#1C2522]">
-              Pengisian Aktivitas Kini Disatukan dengan Absensi per Sesi
-            </p>
-            <p className="text-xs text-[#52605B] mt-0.5">
-              Agar lebih praktis, Ustadzah cukup mengisi absensi sekaligus aktivitas di kelas dalam satu halaman pada masing-masing sesi pembelajaran. Halaman ini menampilkan ringkasan dan grafik rekap aktivitas.
-            </p>
+      {/* Unified Input Notice Banner (hidden in Mudir read-only recap) */}
+      {!readOnly && (
+        <section className="bg-[#FAF5E4] border border-[#E8DCA8] rounded-xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <Info className="w-5 h-5 text-[#B8860B] shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-bold text-[#1C2522]">
+                Pengisian Aktivitas Kini Disatukan dengan Absensi per Sesi
+              </p>
+              <p className="text-xs text-[#52605B] mt-0.5">
+                Agar lebih praktis, Ustadzah cukup mengisi absensi sekaligus aktivitas di kelas dalam satu halaman pada masing-masing sesi pembelajaran. Halaman ini menampilkan ringkasan dan grafik rekap aktivitas.
+              </p>
+            </div>
           </div>
-        </div>
 
-        {onNavigate && (
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {ATTENDANCE_SESSIONS.map((sess) => (
-              <button
-                key={sess}
-                type="button"
-                onClick={() => onNavigate(SESSION_MENU_MAP[sess])}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-[#065F46] rounded-lg hover:bg-[#044634] transition-colors cursor-pointer whitespace-nowrap"
-              >
-                Isi {SESSION_INFO[sess].clock.replace(' WIB', '')}
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
+          {onNavigate && (
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {ATTENDANCE_SESSIONS.map((sess) => (
+                <button
+                  key={sess}
+                  type="button"
+                  onClick={() => onNavigate(SESSION_MENU_MAP[sess])}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-[#065F46] rounded-lg hover:bg-[#044634] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  Isi {SESSION_INFO[sess].clock.replace(' WIB', '')}
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Toolbar */}
       <section className="bg-white border border-[#E6E1D6] rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <p className="text-xs font-medium text-[#B8860B] mb-0.5">
-            Ringkasan Harian · {formatIndonesianDate(selectedDate, true)}
+            {readOnly ? 'Mode Pantau Mudir' : 'Ringkasan Harian'} · {formatIndonesianDate(selectedDate, true)}
           </p>
           <h2 className="text-lg sm:text-xl font-bold text-[#1C2522]">
-            Rekap Aktivitas Kelas — {sessionMeta.full}
+            {readOnly ? 'Rekapan Harian' : 'Rekap Aktivitas Kelas'} — {sessionMeta.full}
           </h2>
           <p className="text-xs text-[#72807A] mt-0.5">
-            Pantau catatan aktivitas per sesi pembelajaran (08.00, 10.30, dan 14.00 WIB)
+            Pantau catatan absensi dan aktivitas per sesi pembelajaran (08.00, 10.30, dan 14.00 WIB)
           </p>
         </div>
 

@@ -8,8 +8,10 @@ import {
   fetchUsers,
   savePondokSettings,
   updateMyProfile,
+  updatePortalPasscodes,
   updateStaffUser,
 } from '../lib/mutations';
+import { setSessionToken } from '../lib/api';
 import {
   LIMITS,
   PondokSettings,
@@ -23,7 +25,16 @@ interface SettingsPageProps {
 }
 
 export function SettingsPage({ settings, onRefresh }: SettingsPageProps) {
-  const { user, profile, isAdmin, envAdminEnabled, changePassword, updateProfileLocal } = useAuth();
+  const {
+    user,
+    profile,
+    isAdmin,
+    envAdminEnabled,
+    portals,
+    setPortalsLocal,
+    changePassword,
+    updateProfileLocal,
+  } = useAuth();
   const { notify } = useToast();
 
   // Official pondok settings state (Admin editable)
@@ -57,7 +68,19 @@ export function SettingsPage({ settings, onRefresh }: SettingsPageProps) {
   const [resetPasswordVal, setResetPasswordVal] = useState('');
   const [resetting, setResetting] = useState(false);
 
-  const isEnvAdmin = user?.uid === 'env-admin';
+  // Admin portal passcodes state (Admin, Ustadzah, Mudir)
+  const [portalAdminPass, setPortalAdminPass] = useState('');
+  const [portalUstadzahPass, setPortalUstadzahPass] = useState('');
+  const [portalMudirPass, setPortalMudirPass] = useState('');
+  const [savingPortals, setSavingPortals] = useState(false);
+
+  const isPortalUser = Boolean(
+    user?.uid === 'env-admin' ||
+      user?.uid === 'portal-admin' ||
+      user?.uid === 'portal-ustadzah' ||
+      user?.uid === 'portal-mudir'
+  );
+  const isEnvAdmin = isPortalUser;
 
   useEffect(() => {
     setPondokName(settings.pondokName);
@@ -190,7 +213,12 @@ export function SettingsPage({ settings, onRefresh }: SettingsPageProps) {
     try {
       await updateStaffUser(staff.uid, { role });
       await loadStaff();
-      notify(`Peran ${staff.displayName} diubah menjadi ${role === 'admin' ? 'Admin' : 'Ustadzah'}.`, 'success');
+      notify(
+        `Peran ${staff.displayName} diubah menjadi ${
+          role === 'admin' ? 'Admin' : role === 'mudir' ? 'Mudir' : 'Ustadzah'
+        }.`,
+        'success'
+      );
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Gagal mengubah peran.', 'error');
     }
@@ -226,6 +254,36 @@ export function SettingsPage({ settings, onRefresh }: SettingsPageProps) {
       notify(err instanceof Error ? err.message : 'Gagal mereset kata sandi.', 'error');
     } finally {
       setResetting(false);
+    }
+  };
+
+  const handleSavePortalPasscodes = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const payload: { admin?: string; ustadzah?: string; mudir?: string } = {};
+    if (portalAdminPass.trim()) payload.admin = portalAdminPass;
+    if (portalUstadzahPass.trim()) payload.ustadzah = portalUstadzahPass;
+    if (portalMudirPass.trim()) payload.mudir = portalMudirPass;
+
+    if (Object.keys(payload).length === 0) {
+      notify('Isi minimal satu kata sandi portal yang ingin diatur atau diubah.', 'info');
+      return;
+    }
+    setSavingPortals(true);
+    try {
+      const res = await updatePortalPasscodes(payload);
+      if (res.token) setSessionToken(res.token);
+      if (res.portals) setPortalsLocal(res.portals);
+      setPortalAdminPass('');
+      setPortalUstadzahPass('');
+      setPortalMudirPass('');
+      const labels = res.updatedRoles.map((r) =>
+        r === 'admin' ? 'Admin' : r === 'mudir' ? 'Mudir' : 'Ustadzah'
+      );
+      notify(`Kata sandi portal ${labels.join(', ')} berhasil disimpan.`, 'success');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Gagal menyimpan kata sandi portal.', 'error');
+    } finally {
+      setSavingPortals(false);
     }
   };
 
@@ -284,10 +342,110 @@ export function SettingsPage({ settings, onRefresh }: SettingsPageProps) {
         </form>
         {isEnvAdmin && (
           <p className="mt-2 text-xs text-[#72807A]">
-            Nama dan kata sandi akun ini diatur melalui variabel lingkungan server.
+            Nama akun portal mengikuti identitas pondok pada pengaturan laporan di bawah ini.
           </p>
         )}
       </section>
+
+      {/* Admin Portal Passcode Management */}
+      {isAdmin && (
+        <section className="bg-white border border-[#E6E1D6] rounded-xl p-6">
+          <div className="flex items-center gap-2.5 mb-4">
+            <KeyRound className="w-5 h-5 text-[#B8860B]" />
+            <div>
+              <h2 className="text-base font-bold text-[#1C2522]">
+                Kode Akses Portal (Admin, Ustadzah &amp; Mudir)
+              </h2>
+              <p className="text-xs text-[#72807A]">
+                Atur kata sandi untuk masing-masing portal login (cukup kata sandi tanpa nama). Biarkan kosong jika tidak ingin mengubah.
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={handleSavePortalPasscodes} className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {([
+                {
+                  role: 'admin' as const,
+                  label: 'Portal Admin',
+                  envName: 'ADMIN_PASSCODE',
+                  value: portalAdminPass,
+                  setter: setPortalAdminPass,
+                },
+                {
+                  role: 'ustadzah' as const,
+                  label: 'Portal Ustadzah',
+                  envName: 'USTADZAH_PASSCODE',
+                  value: portalUstadzahPass,
+                  setter: setPortalUstadzahPass,
+                },
+                {
+                  role: 'mudir' as const,
+                  label: 'Portal Mudir',
+                  envName: 'MUDIR_PASSCODE',
+                  value: portalMudirPass,
+                  setter: setPortalMudirPass,
+                },
+              ]).map((item) => {
+                const st = portals[item.role];
+                return (
+                  <div key={item.role} className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-semibold text-[#1C2522]">{item.label}</label>
+                      <span
+                        className={`text-[10px] font-semibold ${
+                          st?.configured ? 'text-[#065F46]' : 'text-amber-700'
+                        }`}
+                      >
+                        {st?.envEnabled
+                          ? 'Dari Server'
+                          : st?.configured
+                          ? 'Aktif'
+                          : 'Belum Diatur'}
+                      </span>
+                    </div>
+                    <input
+                      type="password"
+                      value={item.value}
+                      onChange={(e) => item.setter(e.target.value)}
+                      disabled={Boolean(st?.envEnabled)}
+                      minLength={4}
+                      autoComplete="new-password"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      placeholder={
+                        st?.envEnabled
+                          ? `Diatur via ${item.envName}`
+                          : st?.configured
+                          ? 'Isi untuk mengganti'
+                          : 'Minimal 4 karakter'
+                      }
+                      className="w-full px-3.5 py-2 text-sm border border-[#E6E1D6] rounded-lg disabled:bg-[#F7F5F0] disabled:text-[#72807A] focus:outline-none focus:ring-2 focus:ring-[#065F46]/25 focus:border-[#065F46]"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+              <p className="text-[11px] text-[#72807A] leading-relaxed">
+                Kata sandi disimpan terenkripsi di server. Jika variabel{' '}
+                <strong>ADMIN_PASSCODE</strong>, <strong>USTADZAH_PASSCODE</strong>, atau{' '}
+                <strong>MUDIR_PASSCODE</strong> diisi pada hosting (Secrets/Vercel), nilainya selalu diprioritaskan.
+              </p>
+              <button
+                type="submit"
+                disabled={savingPortals}
+                className="inline-flex items-center justify-center gap-2 px-5 py-2 bg-[#065F46] text-white text-sm font-semibold rounded-lg hover:bg-[#044634] transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                <Save className="w-4 h-4" />
+                {savingPortals ? 'Menyimpan...' : 'Simpan Kode Akses'}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
 
       {/* Change Own Password */}
       {!isEnvAdmin && (
@@ -494,6 +652,7 @@ export function SettingsPage({ settings, onRefresh }: SettingsPageProps) {
                 className="w-full px-3 py-2 text-sm bg-white border border-[#E6E1D6] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#065F46]/25"
               >
                 <option value="ustadzah">Ustadzah</option>
+                <option value="mudir">Mudir</option>
                 <option value="admin">Admin</option>
               </select>
             </div>
@@ -576,7 +735,13 @@ export function SettingsPage({ settings, onRefresh }: SettingsPageProps) {
                       </td>
                       <td className="py-3 px-4 text-xs font-medium text-[#52605B]">
                         {staff.uid === user?.uid ? (
-                          <span>{staff.role === 'admin' ? 'Admin' : 'Ustadzah'}</span>
+                          <span>
+                            {staff.role === 'admin'
+                              ? 'Admin'
+                              : staff.role === 'mudir'
+                              ? 'Mudir'
+                              : 'Ustadzah'}
+                          </span>
                         ) : (
                           <select
                             value={staff.role}
@@ -584,6 +749,7 @@ export function SettingsPage({ settings, onRefresh }: SettingsPageProps) {
                             className="px-2.5 py-1 border border-[#E6E1D6] rounded-md bg-white text-xs"
                           >
                             <option value="ustadzah">Ustadzah</option>
+                            <option value="mudir">Mudir</option>
                             <option value="admin">Admin</option>
                           </select>
                         )}
