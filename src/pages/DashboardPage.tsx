@@ -31,11 +31,13 @@ import {
   ATTENDANCE_SESSIONS,
   ATTENDANCE_STATUS_META,
   AttendanceRecord,
+  AttendanceSession,
   ClassroomActivityRecord,
   MenuKey,
   PondokSettings,
   Student,
   WeeklyDevelopmentRecord,
+  getActivitySession,
 } from '../types';
 
 interface DashboardPageProps {
@@ -65,6 +67,7 @@ export function DashboardPage({
   const { notify } = useToast();
   const [seeding, setSeeding] = useState(false);
   const [waModalOpen, setWaModalOpen] = useState(false);
+  const [activitySession, setActivitySession] = useState<AttendanceSession>('08:00');
 
   const isSaturday = isTodaySaturdayWib();
   const year = parseInt(todayKey.slice(0, 4), 10);
@@ -80,8 +83,29 @@ export function DashboardPage({
     [activities, todayKey]
   );
 
+  const todaySessionActivities = useMemo(
+    () => todayActivities.filter((r) => getActivitySession(r) === activitySession),
+    [todayActivities, activitySession]
+  );
+
   const todaySummary = useMemo(() => computeStatusCounts(todayAttendance), [todayAttendance]);
-  const todayActivitySummary = useMemo(() => computeActivityCounts(todayActivities), [todayActivities]);
+  const todayActivitySummary = useMemo(
+    () => computeActivityCounts(todaySessionActivities),
+    [todaySessionActivities]
+  );
+
+  const defaultWaSession = useMemo<AttendanceSession>(() => {
+    for (let i = ATTENDANCE_SESSIONS.length - 1; i >= 0; i -= 1) {
+      const s = ATTENDANCE_SESSIONS[i];
+      if (
+        todayAttendance.some((r) => r.session === s) ||
+        todayActivities.some((r) => getActivitySession(r) === s)
+      ) {
+        return s;
+      }
+    }
+    return activitySession;
+  }, [todayAttendance, todayActivities, activitySession]);
 
   // Unique students who were marked present (Tepat Waktu or Terlambat) in at least one session today
   const uniquePresentToday = useMemo(() => {
@@ -237,6 +261,7 @@ export function DashboardPage({
         open={waModalOpen}
         onClose={() => setWaModalOpen(false)}
         defaultDate={todayKey}
+        defaultSession={defaultWaSession}
         students={students}
         attendance={attendance}
         activities={activities}
@@ -394,9 +419,30 @@ export function DashboardPage({
         {/* Classroom Activity Summary Today */}
         <div className="bg-white border border-[#E6E1D6] rounded-xl p-6 flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center justify-between mb-3">
               <h3 className="text-base font-bold text-[#1C2522]">Aktivitas Kelas Hari Ini</h3>
               <BookOpen className="w-4 h-4 text-[#065F46]" />
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5 mb-4 p-1 bg-[#F7F5F0] rounded-lg border border-[#E6E1D6]">
+              {ATTENDANCE_SESSIONS.map((sess) => {
+                const active = activitySession === sess;
+                const count = todayActivities.filter((r) => getActivitySession(r) === sess).length;
+                return (
+                  <button
+                    key={sess}
+                    type="button"
+                    onClick={() => setActivitySession(sess)}
+                    className={`py-1.5 px-1.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer tabular-nums ${
+                      active
+                        ? 'bg-[#065F46] text-white'
+                        : 'text-[#52605B] hover:bg-white'
+                    }`}
+                  >
+                    {sess.replace(':', '.')} ({count})
+                  </button>
+                );
+              })}
             </div>
 
             <div className="space-y-2.5">
@@ -437,7 +483,7 @@ export function DashboardPage({
 
           <div className="mt-5 pt-4 border-t border-[#E6E1D6] flex items-center justify-between">
             <span className="text-xs text-[#72807A] tabular-nums">
-              {todayActivitySummary.totalFilled}/{students.length} santri dicatat
+              Sesi {activitySession.replace(':', '.')}: {todayActivitySummary.totalFilled}/{students.length} santri
             </span>
             <button
               type="button"

@@ -1037,14 +1037,15 @@ export function createApiApp() {
     res.json({ savedCount });
   });
 
-  // === Classroom Activities Batch (Staff) ===
+  // === Classroom Activities Batch (Staff, 3 sessions matching attendance) ===
   app.post('/api/activities/batch', requireAuth, (req: AuthedRequest, res) => {
     const actor = req.authUser!;
     const date = typeof req.body?.date === 'string' ? req.body.date : '';
+    const session = typeof req.body?.session === 'string' ? req.body.session : '';
     const entries = Array.isArray(req.body?.entries) ? req.body.entries : [];
 
-    if (!DATE_RE.test(date)) {
-      res.status(400).json({ error: 'Tanggal aktivitas tidak valid.' });
+    if (!DATE_RE.test(date) || !VALID_SESSIONS.has(session)) {
+      res.status(400).json({ error: 'Tanggal atau sesi aktivitas tidak valid.' });
       return;
     }
 
@@ -1060,15 +1061,26 @@ export function createApiApp() {
       const student = store.students.find((s) => s.id === studentId);
       if (!student || !VALID_ACTIVITIES.has(activity)) continue;
 
-      const id = `${date}_${studentId}`;
-      const idx = store.activities.findIndex((r) => r.id === id);
+      const id = `${date}_${session.replace(':', '')}_${studentId}`;
+      const legacyId = `${date}_${studentId}`;
+      const idx = store.activities.findIndex(
+        (r) => r.id === id || (session === '08:00' && r.id === legacyId && !r.session)
+      );
       if (idx >= 0) {
         const prev = store.activities[idx];
-        if (prev.activity === activity && prev.note === note && prev.studentName === student.name) {
+        if (
+          prev.id === id &&
+          prev.session === session &&
+          prev.activity === activity &&
+          prev.note === note &&
+          prev.studentName === student.name
+        ) {
           continue;
         }
         store.activities[idx] = {
           ...prev,
+          id,
+          session,
           activity,
           note,
           studentName: student.name,
@@ -1083,6 +1095,7 @@ export function createApiApp() {
           classId: CLASS_ID,
           date,
           month,
+          session,
           studentId,
           studentName: student.name,
           activity,

@@ -133,7 +133,7 @@ export function buildStudentMonthlyRecap(
   let activityText = 'Belum ada catatan aktivitas kelas pada bulan ini.';
   if (activities.totalFilled > 0) {
     const focusPct = Math.round((activities.SUNGGUH_SUNGGUH / activities.totalFilled) * 100);
-    activityText = `Dari ${activities.totalFilled} hari tercatat: ${activities.SUNGGUH_SUNGGUH}x sungguh-sungguh (${focusPct}%), ${activities.TIDAK_MENYIMAK}x tidak menyimak, ${activities.TIDUR_DI_KELAS}x tidur di kelas, ${activities.MENGOBROL}x mengobrol, dan ${activities.MELAMUN}x melamun.`;
+    activityText = `Dari ${activities.totalFilled} sesi tercatat: ${activities.SUNGGUH_SUNGGUH}x sungguh-sungguh (${focusPct}%), ${activities.TIDAK_MENYIMAK}x tidak menyimak, ${activities.TIDUR_DI_KELAS}x tidur di kelas, ${activities.MENGOBROL}x mengobrol, dan ${activities.MELAMUN}x melamun.`;
   }
 
   let readingText = 'Belum ada evaluasi mingguan hari Sabtu pada bulan ini.';

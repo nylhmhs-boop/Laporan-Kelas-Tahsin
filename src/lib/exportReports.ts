@@ -13,6 +13,7 @@ import {
   PondokSettings,
   Student,
   WeeklyDevelopmentRecord,
+  getActivitySession,
 } from '../types';
 
 export type ReportType =
@@ -70,22 +71,40 @@ export function buildReportData(ctx: ExportContext): {
         );
         return rec ? ATTENDANCE_STATUS_META[rec.status].label : 'Belum Diisi';
       };
-      const act = activities.find((r) => r.date === selectedDate && r.studentId === s.id);
+      const getAct = (sess: AttendanceSession) => {
+        const rec = activities.find(
+          (r) =>
+            r.date === selectedDate &&
+            getActivitySession(r) === sess &&
+            r.studentId === s.id
+        );
+        return rec ? ACTIVITY_META[rec.activity].label : 'Belum Diisi';
+      };
       return [
         s.studentNumber,
         s.name,
         getSt('08:00'),
+        getAct('08:00'),
         getSt('10:30'),
+        getAct('10:30'),
         getSt('14:00'),
-        act ? ACTIVITY_META[act.activity].label : 'Belum Diisi',
-        act?.note || '-',
+        getAct('14:00'),
       ];
     });
     return {
-      title: 'Laporan Harian Seluruh Santri',
+      title: 'Laporan Harian Seluruh Santri (3 Sesi)',
       subtitle: `Tanggal: ${dateLabel}`,
       filename: `Laporan_Harian_Tahsin_${selectedDate}`,
-      headers: ['No', 'Nama Santri', '08.00 WIB', '10.30 WIB', '14.00 WIB', 'Aktivitas', 'Catatan'],
+      headers: [
+        'No',
+        'Nama Santri',
+        'Abs 08.00',
+        'Akt 08.00',
+        'Abs 10.30',
+        'Akt 10.30',
+        'Abs 14.00',
+        'Akt 14.00',
+      ],
       rows,
     };
   }
@@ -115,7 +134,12 @@ export function buildReportData(ctx: ExportContext): {
 
   if (reportType === 'activities') {
     const rows = students.map((s) => {
-      const rec = activities.find((r) => r.date === selectedDate && r.studentId === s.id);
+      const rec = activities.find(
+        (r) =>
+          r.date === selectedDate &&
+          getActivitySession(r) === selectedSession &&
+          r.studentId === s.id
+      );
       return [
         s.studentNumber,
         s.name,
@@ -126,9 +150,9 @@ export function buildReportData(ctx: ExportContext): {
       ];
     });
     return {
-      title: 'Laporan Aktivitas Kelas',
+      title: `Laporan Aktivitas Kelas — Sesi ${selectedSession.replace(':', '.')} WIB`,
       subtitle: `Tanggal: ${dateLabel}`,
-      filename: `Aktivitas_Kelas_${selectedDate}`,
+      filename: `Aktivitas_Kelas_${selectedSession.replace(':', '')}_${selectedDate}`,
       headers: ['No', 'Nama Santri', 'Aktivitas', 'Catatan Tambahan', 'Waktu Input', 'Pengisi'],
       rows,
     };
@@ -237,7 +261,8 @@ export function buildReportData(ctx: ExportContext): {
 
 export function exportReportPdf(ctx: ExportContext): void {
   const data = buildReportData(ctx);
-  const landscape = ctx.reportType === 'monthly' || ctx.reportType === 'weekly';
+  const landscape =
+    ctx.reportType === 'monthly' || ctx.reportType === 'weekly' || ctx.reportType === 'daily-all';
   const doc = new jsPDF({
     orientation: landscape ? 'landscape' : 'portrait',
     unit: 'mm',

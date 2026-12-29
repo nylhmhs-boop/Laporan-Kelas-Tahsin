@@ -120,6 +120,7 @@ export async function saveAttendanceBatch(
 export async function saveActivityBatch(
   _actor: StaffActor,
   date: string,
+  session: AttendanceSession,
   entries: Array<{
     studentId: string;
     studentName: string;
@@ -133,6 +134,7 @@ export async function saveActivityBatch(
     method: 'POST',
     body: JSON.stringify({
       date,
+      session,
       entries: entries.map((e) => ({
         studentId: e.studentId,
         activity: e.activity,

@@ -268,6 +268,7 @@ export function AttendancePage({
         open={waModalOpen}
         onClose={() => setWaModalOpen(false)}
         defaultDate={selectedDate}
+        defaultSession={session}
         students={students}
         attendance={attendance}
         activities={activities}
@@ -416,7 +417,7 @@ export function AttendancePage({
         {students.length > 0 && (
           <div className="px-5 py-4 bg-[#F7F5F0] border-t border-[#E6E1D6] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <p className="text-xs text-[#52605B]">
-              Data tersimpan permanen di Firestore per tanggal <strong>{selectedDate}</strong> dan sesi{' '}
+              Data tersimpan permanen di server per tanggal <strong>{selectedDate}</strong> dan sesi{' '}
               <strong>{session} WIB</strong>.
             </p>
             <button

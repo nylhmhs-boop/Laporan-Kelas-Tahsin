@@ -24,7 +24,7 @@ import {
 const REPORT_TYPES: Array<{ key: ReportType; label: string; desc: string }> = [
   { key: 'daily-all', label: 'Laporan Harian Seluruh Santri', desc: 'Absensi 3 sesi + aktivitas harian' },
   { key: 'attendance-session', label: 'Laporan Absensi Per Sesi', desc: 'Detail 08.00 / 10.30 / 14.00 WIB' },
-  { key: 'activities', label: 'Laporan Aktivitas Kelas', desc: 'Sungguh-sungguh, tidak menyimak, tidur, mengobrol, melamun' },
+  { key: 'activities', label: 'Laporan Aktivitas Kelas', desc: 'Per sesi: 08.00 / 10.30 / 14.00 WIB' },
   { key: 'weekly', label: 'Laporan Perkembangan Mingguan', desc: 'Evaluasi khusus hari Sabtu' },
   { key: 'monthly', label: 'Laporan Rekap Bulanan', desc: 'Akumulasi absensi & aktivitas sebulan' },
   { key: 'individual', label: 'Laporan Individual Santri', desc: 'Rapor ringkas per santri' },
@@ -184,6 +184,7 @@ export function ReportsPage({
           open={waModalOpen}
           onClose={() => setWaModalOpen(false)}
           defaultDate={selectedDate}
+          defaultSession={selectedSession}
           students={students}
           attendance={attendance}
           activities={activities}
@@ -260,7 +261,7 @@ export function ReportsPage({
             </>
           )}
 
-          {reportType === 'attendance-session' && (
+          {(reportType === 'attendance-session' || reportType === 'activities') && (
             <div className="flex items-center gap-2">
               <label className="text-xs font-semibold text-[#52605B]">Sesi:</label>
               <select

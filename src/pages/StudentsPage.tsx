@@ -33,6 +33,7 @@ import {
   LIMITS,
   Student,
   WeeklyDevelopmentRecord,
+  getActivitySession,
 } from '../types';
 
 interface StudentsPageProps {
@@ -230,7 +231,11 @@ export function StudentsPage({
       historyStudent
         ? activities
             .filter((r) => r.studentId === historyStudent.id)
-            .sort((a, b) => b.date.localeCompare(a.date))
+            .sort(
+              (a, b) =>
+                b.date.localeCompare(a.date) ||
+                getActivitySession(b).localeCompare(getActivitySession(a))
+            )
         : [],
     [activities, historyStudent]
   );
@@ -663,7 +668,7 @@ export function StudentsPage({
                       <div key={r.id} className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs">
                         <div>
                           <span className="font-medium text-[#1C2522]">
-                            {formatIndonesianDate(r.date, true)}
+                            {formatIndonesianDate(r.date, true)} · {getActivitySession(r).replace(':', '.')} WIB
                           </span>
                           {r.note && <p className="text-[#72807A] mt-0.5">{r.note}</p>}
                         </div>

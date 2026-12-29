@@ -1,13 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Calendar, Check, Copy, MessageCircle, X } from 'lucide-react';
+import { Calendar, Check, Clock, Copy, MessageCircle, X } from 'lucide-react';
 import { buildWhatsAppDailyReport, copyTextToClipboard } from '../lib/whatsappFormat';
 import { useToast } from './Toast';
-import { AttendanceRecord, ClassroomActivityRecord, Student } from '../types';
+import {
+  ATTENDANCE_SESSIONS,
+  AttendanceRecord,
+  AttendanceSession,
+  ClassroomActivityRecord,
+  SESSION_INFO,
+  Student,
+  getActivitySession,
+} from '../types';
 
 interface WhatsAppCopyModalProps {
   open: boolean;
   onClose: () => void;
   defaultDate: string;
+  defaultSession?: AttendanceSession;
   students: Student[];
   attendance: AttendanceRecord[];
   activities: ClassroomActivityRecord[];
@@ -19,6 +28,7 @@ export function WhatsAppCopyModal({
   open,
   onClose,
   defaultDate,
+  defaultSession = '08:00',
   students,
   attendance,
   activities,
@@ -27,6 +37,7 @@ export function WhatsAppCopyModal({
 }: WhatsAppCopyModalProps) {
   const { notify } = useToast();
   const [dateKey, setDateKey] = useState(defaultDate);
+  const [selectedSession, setSelectedSession] = useState<AttendanceSession>(defaultSession);
   const [includeAttendance, setIncludeAttendance] = useState(true);
   const [includeActivities, setIncludeActivities] = useState(true);
   const [includeStudentDetails, setIncludeStudentDetails] = useState(true);
@@ -36,14 +47,38 @@ export function WhatsAppCopyModal({
   useEffect(() => {
     if (open) {
       setDateKey(defaultDate);
+      setSelectedSession(defaultSession);
       setCopied(false);
     }
-  }, [open, defaultDate]);
+  }, [open, defaultDate, defaultSession]);
+
+  const sessionMeta = SESSION_INFO[selectedSession];
+
+  const sessionStatusCounts = useMemo(() => {
+    const out: Record<AttendanceSession, { att: number; act: number }> = {
+      '08:00': { att: 0, act: 0 },
+      '10:30': { att: 0, act: 0 },
+      '14:00': { att: 0, act: 0 },
+    };
+    for (const r of attendance) {
+      if (r.date === dateKey && out[r.session]) {
+        out[r.session].att += 1;
+      }
+    }
+    for (const r of activities) {
+      if (r.date === dateKey) {
+        const sess = getActivitySession(r);
+        out[sess].act += 1;
+      }
+    }
+    return out;
+  }, [attendance, activities, dateKey]);
 
   const message = useMemo(
     () =>
       buildWhatsAppDailyReport({
         dateKey,
+        session: selectedSession,
         students,
         attendance,
         activities,
@@ -56,6 +91,7 @@ export function WhatsAppCopyModal({
       }),
     [
       dateKey,
+      selectedSession,
       students,
       attendance,
       activities,
@@ -74,10 +110,16 @@ export function WhatsAppCopyModal({
     const ok = await copyTextToClipboard(message);
     if (ok) {
       setCopied(true);
-      notify('Format laporan WA berhasil disalin. Silakan tempel di grup orang tua.', 'success');
+      notify(
+        `Format WA ${sessionMeta.full} berhasil disalin. Silakan tempel di grup orang tua.`,
+        'success'
+      );
       window.setTimeout(() => setCopied(false), 2500);
     } else {
-      notify('Gagal menyalin otomatis. Silakan tekan lama teks pratinjau lalu salin manual.', 'error');
+      notify(
+        'Gagal menyalin otomatis. Silakan tekan lama teks pratinjau lalu salin manual.',
+        'error'
+      );
     }
   };
 
@@ -101,10 +143,10 @@ export function WhatsAppCopyModal({
             </div>
             <div className="min-w-0">
               <h2 id="wa-modal-title" className="text-sm sm:text-base font-bold text-[#1C2522] truncate">
-                Salin Format Laporan WhatsApp
+                Salin Format WA — Per Sesi
               </h2>
               <p className="text-[11px] text-[#72807A] truncate">
-                Siap tempel ke grup WA orang tua santri
+                Hanya 1 jam pembelajaran agar rapi &amp; mudah dibaca orang tua
               </p>
             </div>
           </div>
@@ -120,6 +162,50 @@ export function WhatsAppCopyModal({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          {/* Session Picker */}
+          <div>
+            <p className="text-xs font-semibold text-[#1C2522] mb-2 flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-[#065F46]" />
+              Pilih Jam / Sesi yang Akan Disalin
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              {ATTENDANCE_SESSIONS.map((sess) => {
+                const info = SESSION_INFO[sess];
+                const active = selectedSession === sess;
+                const sc = sessionStatusCounts[sess];
+                return (
+                  <button
+                    key={sess}
+                    type="button"
+                    onClick={() => {
+                      setSelectedSession(sess);
+                      setCopied(false);
+                    }}
+                    className={`p-2.5 rounded-xl border text-center transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#065F46] text-white border-[#065F46]'
+                        : 'bg-[#F7F5F0]/70 text-[#1C2522] border-[#E6E1D6] hover:bg-[#ECFDF5]/60'
+                    }`}
+                  >
+                    <p className={`text-[11px] font-bold ${active ? 'text-[#E8DCA8]' : 'text-[#065F46]'}`}>
+                      {info.label}
+                    </p>
+                    <p className="font-mono text-xs font-semibold tabular-nums mt-0.5">
+                      {info.clock.replace(' WIB', '')} WIB
+                    </p>
+                    <p
+                      className={`text-[10px] mt-1 tabular-nums ${
+                        active ? 'text-white/80' : 'text-[#72807A]'
+                      }`}
+                    >
+                      Abs {sc.att} · Akt {sc.act}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
             <div className="flex items-center gap-2 bg-[#F7F5F0] border border-[#E6E1D6] rounded-lg px-3 py-2 w-full sm:w-auto">
               <Calendar className="w-4 h-4 text-[#065F46] shrink-0" />
@@ -142,7 +228,7 @@ export function WhatsAppCopyModal({
                   onChange={(e) => setIncludeAttendance(e.target.checked)}
                   className="accent-[#065F46] w-3.5 h-3.5"
                 />
-                Absensi 3 sesi
+                Absensi sesi ini
               </label>
               <label className="inline-flex items-center gap-1.5 cursor-pointer">
                 <input
@@ -151,7 +237,7 @@ export function WhatsAppCopyModal({
                   onChange={(e) => setIncludeActivities(e.target.checked)}
                   className="accent-[#065F46] w-3.5 h-3.5"
                 />
-                Aktivitas kelas
+                Aktivitas sesi ini
               </label>
               <label className="inline-flex items-center gap-1.5 cursor-pointer">
                 <input
@@ -175,14 +261,16 @@ export function WhatsAppCopyModal({
               value={customNote}
               onChange={(e) => setCustomNote(e.target.value)}
               maxLength={400}
-              placeholder="Contoh: Mohon diingatkan muroja'ah di rumah sebelum sesi besok pagi."
+              placeholder="Contoh: Mohon diingatkan muroja'ah di rumah sebelum sesi berikutnya."
               className="w-full px-3 py-2 text-xs sm:text-sm bg-white border border-[#E6E1D6] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#065F46]/25 focus:border-[#065F46] resize-none"
             />
           </div>
 
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <span className="text-xs font-semibold text-[#1C2522]">Pratinjau Pesan WA</span>
+              <span className="text-xs font-semibold text-[#1C2522]">
+                Pratinjau Pesan WA · {sessionMeta.full}
+              </span>
               <span className="text-[11px] text-[#72807A] font-mono tabular-nums">
                 {message.length} karakter
               </span>
@@ -190,7 +278,7 @@ export function WhatsAppCopyModal({
             <textarea
               readOnly
               value={message}
-              rows={11}
+              rows={12}
               aria-label="Pratinjau teks laporan WhatsApp"
               className="w-full p-3.5 text-xs leading-relaxed font-mono bg-[#F7F5F0] border border-[#E6E1D6] rounded-xl text-[#1C2522] focus:outline-none"
             />
@@ -219,7 +307,7 @@ export function WhatsAppCopyModal({
             ) : (
               <>
                 <Copy className="w-4 h-4" />
-                Salin Format WA
+                Salin WA ({sessionMeta.clock.replace(' WIB', '')} WIB)
               </>
             )}
           </button>

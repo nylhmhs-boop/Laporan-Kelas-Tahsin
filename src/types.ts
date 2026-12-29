@@ -106,6 +106,7 @@ export interface ClassroomActivityRecord {
   classId: typeof CLASS_ID;
   date: string; // YYYY-MM-DD
   month: string; // YYYY-MM
+  session?: AttendanceSession; // Optional for legacy records saved before 3-session split (default '08:00')
   studentId: string;
   studentName: string;
   activity: ClassroomActivityType;
@@ -224,6 +225,21 @@ export const INITIAL_STUDENTS: ReadonlyArray<{
 ];
 
 export const ATTENDANCE_SESSIONS: AttendanceSession[] = ['08:00', '10:30', '14:00'];
+
+export const SESSION_INFO: Record<
+  AttendanceSession,
+  { number: number; label: string; clock: string; full: string }
+> = {
+  '08:00': { number: 1, label: 'Sesi 1', clock: '08.00 WIB', full: 'Sesi 1 · 08.00 WIB' },
+  '10:30': { number: 2, label: 'Sesi 2', clock: '10.30 WIB', full: 'Sesi 2 · 10.30 WIB' },
+  '14:00': { number: 3, label: 'Sesi 3', clock: '14.00 WIB', full: 'Sesi 3 · 14.00 WIB' },
+};
+
+export function getActivitySession(
+  record: Pick<ClassroomActivityRecord, 'session'>
+): AttendanceSession {
+  return record.session ?? '08:00';
+}
 
 export const ATTENDANCE_STATUS_META: Record<
   AttendanceDisplayStatus,
@@ -394,8 +410,8 @@ export function buildAttendanceId(date: string, session: AttendanceSession, stud
   return `${date}_${session.replace(':', '')}_${studentId}`;
 }
 
-export function buildActivityId(date: string, studentId: string): string {
-  return `${date}_${studentId}`;
+export function buildActivityId(date: string, session: AttendanceSession, studentId: string): string {
+  return `${date}_${session.replace(':', '')}_${studentId}`;
 }
 
 export function buildWeeklyId(saturdayDate: string, studentId: string): string {

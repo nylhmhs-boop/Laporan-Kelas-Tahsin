@@ -468,7 +468,7 @@ export function MonthlyRecapPage({
                         {r.student.studentNumber}. {r.student.name}
                       </h4>
                       <p className="text-[11px] text-[#72807A] tabular-nums">
-                        {r.overall.totalFilled} sesi absensi · {r.activities.totalFilled} hari aktivitas ·{' '}
+                        {r.overall.totalFilled} sesi absensi · {r.activities.totalFilled} sesi aktivitas ·{' '}
                         {r.weeklyRecords.length} evaluasi Sabtu
                       </p>
                     </div>

@@ -20,12 +20,16 @@ import { formatIndonesianDate, formatMonthYear } from '../lib/wib';
 import {
   ACTIVITY_META,
   ACTIVITY_OPTIONS,
+  ATTENDANCE_SESSIONS,
   AttendanceRecord,
+  AttendanceSession,
   ClassroomActivityDisplay,
   ClassroomActivityRecord,
   ClassroomActivityType,
   LIMITS,
+  SESSION_INFO,
   Student,
+  getActivitySession,
 } from '../types';
 
 interface ActivitiesPageProps {
@@ -54,24 +58,48 @@ export function ActivitiesPage({
   const { user, profile } = useAuth();
   const { notify } = useToast();
 
+  const [selectedSession, setSelectedSession] = useState<AttendanceSession>('08:00');
   const [search, setSearch] = useState('');
   const [draftActivity, setDraftActivity] = useState<Record<string, ClassroomActivityDisplay>>({});
   const [draftNotes, setDraftNotes] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [waModalOpen, setWaModalOpen] = useState(false);
 
+  const sessionMeta = SESSION_INFO[selectedSession];
   const year = parseInt(selectedDate.slice(0, 4), 10);
   const month = parseInt(selectedDate.slice(5, 7), 10);
+
+  const sessionCountsToday = useMemo(() => {
+    const counts: Record<AttendanceSession, number> = {
+      '08:00': 0,
+      '10:30': 0,
+      '14:00': 0,
+    };
+    const seen = {
+      '08:00': new Set<string>(),
+      '10:30': new Set<string>(),
+      '14:00': new Set<string>(),
+    };
+    for (const r of activities) {
+      if (r.date !== selectedDate) continue;
+      const sess = getActivitySession(r);
+      if (!seen[sess].has(r.studentId)) {
+        seen[sess].add(r.studentId);
+        counts[sess] += 1;
+      }
+    }
+    return counts;
+  }, [activities, selectedDate]);
 
   const recordMap = useMemo(() => {
     const map = new Map<string, ClassroomActivityRecord>();
     for (const r of activities) {
-      if (r.date === selectedDate) {
+      if (r.date === selectedDate && getActivitySession(r) === selectedSession) {
         map.set(r.studentId, r);
       }
     }
     return map;
-  }, [activities, selectedDate]);
+  }, [activities, selectedDate, selectedSession]);
 
   useEffect(() => {
     const nextAct: Record<string, ClassroomActivityDisplay> = {};
@@ -83,7 +111,7 @@ export function ActivitiesPage({
     }
     setDraftActivity(nextAct);
     setDraftNotes(nextNotes);
-  }, [students, recordMap, selectedDate]);
+  }, [students, recordMap, selectedDate, selectedSession]);
 
   const filteredStudents = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -178,12 +206,13 @@ export function ActivitiesPage({
           name: profile?.displayName || user.displayName || 'Ustadzah',
         },
         selectedDate,
+        selectedSession,
         toSave
       );
       if (written > 0) {
         await onRefresh?.();
         notify(
-          `Aktivitas kelas tanggal ${formatIndonesianDate(selectedDate, false)} berhasil disimpan (${written} perubahan).`,
+          `Aktivitas ${sessionMeta.full} (${formatIndonesianDate(selectedDate, false)}) berhasil disimpan (${written} perubahan).`,
           'success'
         );
       } else {
@@ -205,10 +234,10 @@ export function ActivitiesPage({
             Aktivitas Harian · {formatIndonesianDate(selectedDate, true)}
           </p>
           <h2 className="text-lg sm:text-xl font-bold text-[#1C2522]">
-            Pemantauan Aktivitas di Kelas
+            Aktivitas di Kelas — {sessionMeta.full}
           </h2>
           <p className="text-xs text-[#72807A] mt-0.5">
-            Catat fokus belajar masing-masing santri beserta catatan kejadian khusus
+            Dicatat terpisah untuk 3 kali pembelajaran (08.00, 10.30, dan 14.00 WIB)
           </p>
         </div>
 
@@ -241,7 +270,7 @@ export function ActivitiesPage({
             className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-[#1C2522] bg-[#FAF5E4] border border-[#E8DCA8] rounded-lg hover:bg-[#F3E9C9] transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
           >
             <MessageCircle className="w-4 h-4 text-[#065F46]" />
-            Salin Format WA
+            Salin WA ({sessionMeta.clock.replace(' WIB', '')})
           </button>
           <button
             type="button"
@@ -250,15 +279,67 @@ export function ActivitiesPage({
             className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#065F46] rounded-lg hover:bg-[#044634] transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
           >
             <Save className="w-4 h-4" />
-            {saving ? 'Menyimpan...' : dirtyCount > 0 ? `Simpan (${dirtyCount})` : 'Simpan Aktivitas'}
+            {saving
+              ? 'Menyimpan...'
+              : dirtyCount > 0
+              ? `Simpan (${dirtyCount})`
+              : `Simpan ${sessionMeta.label}`}
           </button>
         </div>
+      </section>
+
+      {/* 3-Session Tabs matching Attendance */}
+      <section className="grid grid-cols-1 sm:grid-cols-3 gap-3" role="tablist" aria-label="Pilih sesi aktivitas">
+        {ATTENDANCE_SESSIONS.map((sess) => {
+          const info = SESSION_INFO[sess];
+          const active = selectedSession === sess;
+          const filled = sessionCountsToday[sess];
+          const pct = students.length > 0 ? Math.round((filled / students.length) * 100) : 0;
+          return (
+            <button
+              key={sess}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setSelectedSession(sess)}
+              className={`text-left p-4 rounded-xl border transition-colors cursor-pointer ${
+                active
+                  ? 'bg-[#065F46] text-white border-[#065F46]'
+                  : 'bg-white text-[#1C2522] border-[#E6E1D6] hover:bg-[#F7F5F0]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <span className={`text-xs font-bold ${active ? 'text-[#E8DCA8]' : 'text-[#065F46]'}`}>
+                  {info.full}
+                </span>
+                <span
+                  className={`font-mono text-xs font-semibold tabular-nums ${
+                    active ? 'text-white' : 'text-[#52605B]'
+                  }`}
+                >
+                  {filled}/{students.length}
+                </span>
+              </div>
+              <div
+                className={`h-1.5 w-full rounded-full overflow-hidden ${
+                  active ? 'bg-white/20' : 'bg-[#E6E1D6]'
+                }`}
+              >
+                <div
+                  className={`h-full rounded-full transition-all ${active ? 'bg-[#E8DCA8]' : 'bg-[#065F46]'}`}
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            </button>
+          );
+        })}
       </section>
 
       <WhatsAppCopyModal
         open={waModalOpen}
         onClose={() => setWaModalOpen(false)}
         defaultDate={selectedDate}
+        defaultSession={selectedSession}
         students={students}
         attendance={attendance}
         activities={activities}
@@ -266,7 +347,7 @@ export function ActivitiesPage({
         ustadzahName={ustadzahName}
       />
 
-      {/* Daily Count Cards */}
+      {/* Daily Count Cards for Selected Session */}
       <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         {(
           [
@@ -285,7 +366,7 @@ export function ActivitiesPage({
               <p className={`font-mono text-2xl font-semibold tabular-nums mt-0.5 ${meta.text}`}>
                 {dailyCounts[key]}
               </p>
-              <p className="text-[11px] text-[#52605B] mt-0.5">Hari ini</p>
+              <p className="text-[11px] text-[#52605B] mt-0.5">{sessionMeta.clock}</p>
             </div>
           );
         })}
@@ -389,6 +470,25 @@ export function ActivitiesPage({
             })}
           </div>
         )}
+
+        {/* Bottom Save Bar */}
+        {students.length > 0 && (
+          <div className="px-5 py-4 bg-[#F7F5F0] border-t border-[#E6E1D6] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs text-[#52605B]">
+              Data tersimpan per tanggal <strong>{selectedDate}</strong> dan{' '}
+              <strong>{sessionMeta.full}</strong>.
+            </p>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={saving}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#065F46] rounded-lg hover:bg-[#044634] transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
+            >
+              <Save className="w-4 h-4" />
+              {saving ? 'Menyimpan...' : `Simpan Aktivitas ${sessionMeta.clock}`}
+            </button>
+          </div>
+        )}
       </section>
 
       {/* Monthly Activity Recap Chart */}
@@ -399,7 +499,7 @@ export function ActivitiesPage({
               Rekap Aktivitas Bulanan · {formatMonthYear(year, month)}
             </h3>
             <p className="text-xs text-[#72807A]">
-              Total bulan ini: {monthlyCounts.SUNGGUH_SUNGGUH} Sungguh-sungguh ·{' '}
+              Akumulasi 3 sesi pembelajaran bulan ini: {monthlyCounts.SUNGGUH_SUNGGUH} Sungguh-sungguh ·{' '}
               {monthlyCounts.TIDAK_MENYIMAK} Tidak Menyimak · {monthlyCounts.TIDUR_DI_KELAS} Tidur di Kelas ·{' '}
               {monthlyCounts.MENGOBROL} Mengobrol · {monthlyCounts.MELAMUN} Melamun
             </p>
