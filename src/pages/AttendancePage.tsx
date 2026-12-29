@@ -254,10 +254,10 @@ export function AttendancePage({
 
     setSaving(true);
     try {
-      const [attWritten, actWritten] = await Promise.all([
-        attToSave.length > 0 ? saveAttendanceBatch(actor, selectedDate, session, attToSave) : Promise.resolve(0),
-        actToSave.length > 0 ? saveActivityBatch(actor, selectedDate, session, actToSave) : Promise.resolve(0),
-      ]);
+      const attWritten =
+        attToSave.length > 0 ? await saveAttendanceBatch(actor, selectedDate, session, attToSave) : 0;
+      const actWritten =
+        actToSave.length > 0 ? await saveActivityBatch(actor, selectedDate, session, actToSave) : 0;
 
       if (attWritten > 0 || actWritten > 0) {
         await onRefresh?.();

@@ -16,7 +16,7 @@ import { computeActivityCounts } from '../lib/recap';
 import { formatIndonesianDate, formatMonthYear } from '../lib/wib';
 import {
   ACTIVITY_META,
-  ATTENDANCE_META,
+  ATTENDANCE_STATUS_META,
   ATTENDANCE_SESSIONS,
   AttendanceRecord,
   AttendanceSession,
@@ -359,7 +359,7 @@ export function ActivitiesPage({
                   const actRec = recordMap.get(s.id);
                   const attRec = attendanceMap.get(s.id);
                   const actMeta = ACTIVITY_META[actRec ? actRec.activity : 'BELUM_DIISI'];
-                  const attMeta = ATTENDANCE_META[attRec ? attRec.status : 'BELUM_DIISI'];
+                  const attMeta = ATTENDANCE_STATUS_META[attRec ? attRec.status : 'BELUM_DIISI'];
                   return (
                     <tr key={s.id} className="hover:bg-[#F7F5F0]/50 transition-colors">
                       <td className="py-3 px-4 font-mono text-xs text-[#72807A] text-center tabular-nums">
