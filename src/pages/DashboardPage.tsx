@@ -363,9 +363,9 @@ export function DashboardPage({
         <div className="lg:col-span-2 bg-white border border-[#E6E1D6] rounded-xl p-6">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h3 className="text-base font-bold text-[#1C2522]">Progres 3 Sesi Absensi Hari Ini</h3>
+              <h3 className="text-base font-bold text-[#1C2522]">Progres 3 Sesi Absensi &amp; Aktivitas Hari Ini</h3>
               <p className="text-xs text-[#72807A]">
-                Setiap sesi dicatat terpisah · Status belum diisi tidak dihitung alfa
+                Absensi &amp; aktivitas disatukan per sesi · Status belum diisi tidak dihitung alfa
               </p>
             </div>
           </div>
@@ -374,6 +374,9 @@ export function DashboardPage({
             {ATTENDANCE_SESSIONS.map((session, idx) => {
               const recs = todayAttendance.filter((r) => r.session === session);
               const counts = computeStatusCounts(recs);
+              const actFilled = todayActivities.filter(
+                (r) => getActivitySession(r) === session
+              ).length;
               const menuKey: MenuKey =
                 session === '08:00'
                   ? 'attendance-0800'
@@ -392,17 +395,18 @@ export function DashboardPage({
                 >
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-xs font-semibold text-[#065F46]">
-                      Sesi {idx + 1} · {session} WIB
+                      Sesi {idx + 1} · {session.replace(':', '.')} WIB
                     </span>
                     <ArrowRight className="w-4 h-4 text-[#72807A] group-hover:text-[#065F46] group-hover:translate-x-0.5 transition-all" />
                   </div>
                   <p className="font-mono text-lg font-semibold text-[#1C2522] tabular-nums">
                     {counts.totalFilled}/{students.length}
                   </p>
-                  <p className="text-xs text-[#72807A] mb-3">
+                  <p className="text-[11px] text-[#72807A] mb-3 tabular-nums">
                     {counts.totalFilled === 0
-                      ? 'Belum diisi'
-                      : `Hadir ${counts.TEPAT_WAKTU + counts.TERLAMBAT} · ${counts.attendancePct}%`}
+                      ? 'Absensi belum diisi'
+                      : `Hadir ${counts.TEPAT_WAKTU + counts.TERLAMBAT} (${counts.attendancePct}%)`}
+                    {' · '}Aktivitas {actFilled}/{students.length}
                   </p>
                   <div className="h-1.5 w-full bg-[#E6E1D6] rounded-full overflow-hidden">
                     <div
@@ -487,10 +491,18 @@ export function DashboardPage({
             </span>
             <button
               type="button"
-              onClick={() => onNavigate('activities')}
+              onClick={() =>
+                onNavigate(
+                  activitySession === '08:00'
+                    ? 'attendance-0800'
+                    : activitySession === '10:30'
+                    ? 'attendance-1030'
+                    : 'attendance-1400'
+                )
+              }
               className="text-xs font-semibold text-[#065F46] hover:underline inline-flex items-center gap-1 cursor-pointer"
             >
-              Buka Aktivitas
+              Isi Sesi {activitySession.replace(':', '.')}
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>

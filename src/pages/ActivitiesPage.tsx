@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -9,24 +9,20 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Calendar, CheckCheck, MessageCircle, Save, Search } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
-import { useToast } from '../components/Toast';
+import { ArrowRight, Calendar, Info, MessageCircle, Search } from 'lucide-react';
 import { StudentAvatar } from '../components/StudentAvatar';
 import { WhatsAppCopyModal } from '../components/WhatsAppCopyModal';
-import { saveActivityBatch } from '../lib/mutations';
 import { computeActivityCounts } from '../lib/recap';
 import { formatIndonesianDate, formatMonthYear } from '../lib/wib';
 import {
   ACTIVITY_META,
-  ACTIVITY_OPTIONS,
+  ATTENDANCE_META,
   ATTENDANCE_SESSIONS,
   AttendanceRecord,
   AttendanceSession,
   ClassroomActivityDisplay,
   ClassroomActivityRecord,
-  ClassroomActivityType,
-  LIMITS,
+  MenuKey,
   SESSION_INFO,
   Student,
   getActivitySession,
@@ -41,8 +37,15 @@ interface ActivitiesPageProps {
   pondokName?: string;
   ustadzahName?: string;
   loading: boolean;
+  onNavigate?: (menu: MenuKey) => void;
   onRefresh?: () => Promise<void> | void;
 }
+
+const SESSION_MENU_MAP: Record<AttendanceSession, MenuKey> = {
+  '08:00': 'attendance-0800',
+  '10:30': 'attendance-1030',
+  '14:00': 'attendance-1400',
+};
 
 export function ActivitiesPage({
   selectedDate,
@@ -53,16 +56,10 @@ export function ActivitiesPage({
   pondokName,
   ustadzahName,
   loading,
-  onRefresh,
+  onNavigate,
 }: ActivitiesPageProps) {
-  const { user, profile } = useAuth();
-  const { notify } = useToast();
-
   const [selectedSession, setSelectedSession] = useState<AttendanceSession>('08:00');
   const [search, setSearch] = useState('');
-  const [draftActivity, setDraftActivity] = useState<Record<string, ClassroomActivityDisplay>>({});
-  const [draftNotes, setDraftNotes] = useState<Record<string, string>>({});
-  const [saving, setSaving] = useState(false);
   const [waModalOpen, setWaModalOpen] = useState(false);
 
   const sessionMeta = SESSION_INFO[selectedSession];
@@ -101,17 +98,15 @@ export function ActivitiesPage({
     return map;
   }, [activities, selectedDate, selectedSession]);
 
-  useEffect(() => {
-    const nextAct: Record<string, ClassroomActivityDisplay> = {};
-    const nextNotes: Record<string, string> = {};
-    for (const s of students) {
-      const existing = recordMap.get(s.id);
-      nextAct[s.id] = existing ? existing.activity : 'BELUM_DIISI';
-      nextNotes[s.id] = existing ? existing.note : '';
+  const attendanceMap = useMemo(() => {
+    const map = new Map<string, AttendanceRecord>();
+    for (const r of attendance) {
+      if (r.date === selectedDate && r.session === selectedSession) {
+        map.set(r.studentId, r);
+      }
     }
-    setDraftActivity(nextAct);
-    setDraftNotes(nextNotes);
-  }, [students, recordMap, selectedDate, selectedSession]);
+    return map;
+  }, [attendance, selectedDate, selectedSession]);
 
   const filteredStudents = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -131,10 +126,12 @@ export function ActivitiesPage({
       BELUM_DIISI: 0,
     };
     for (const s of students) {
-      c[draftActivity[s.id] ?? 'BELUM_DIISI'] += 1;
+      const rec = recordMap.get(s.id);
+      const key: ClassroomActivityDisplay = rec ? rec.activity : 'BELUM_DIISI';
+      c[key] += 1;
     }
     return { ...c, filled: students.length - c.BELUM_DIISI };
-  }, [students, draftActivity]);
+  }, [students, recordMap]);
 
   const monthlyCounts = useMemo(() => computeActivityCounts(activities), [activities]);
 
@@ -154,90 +151,50 @@ export function ActivitiesPage({
     });
   }, [students, activities]);
 
-  const dirtyCount = useMemo(() => {
-    let dirty = 0;
-    for (const s of students) {
-      const act = draftActivity[s.id] ?? 'BELUM_DIISI';
-      if (act === 'BELUM_DIISI') continue;
-      const existing = recordMap.get(s.id);
-      const note = (draftNotes[s.id] ?? '').trim();
-      if (!existing || existing.activity !== act || existing.note !== note) {
-        dirty += 1;
-      }
-    }
-    return dirty;
-  }, [students, draftActivity, draftNotes, recordMap]);
-
-  const handleMarkAllFocused = () => {
-    setDraftActivity((prev) => {
-      const next = { ...prev };
-      for (const s of students) {
-        next[s.id] = 'SUNGGUH_SUNGGUH';
-      }
-      return next;
-    });
-  };
-
-  const handleSave = async () => {
-    if (!user) return;
-    const toSave = students
-      .filter((s) => {
-        const act = draftActivity[s.id];
-        return act && act !== 'BELUM_DIISI';
-      })
-      .map((s) => ({
-        studentId: s.id,
-        studentName: s.name,
-        activity: draftActivity[s.id] as ClassroomActivityType,
-        note: draftNotes[s.id] ?? '',
-        existingRecord: recordMap.get(s.id),
-      }));
-
-    if (toSave.length === 0) {
-      notify('Pilih minimal satu aktivitas santri sebelum menyimpan.', 'info');
-      return;
-    }
-
-    setSaving(true);
-    try {
-      const written = await saveActivityBatch(
-        {
-          uid: user.uid,
-          name: profile?.displayName || user.displayName || 'Ustadzah',
-        },
-        selectedDate,
-        selectedSession,
-        toSave
-      );
-      if (written > 0) {
-        await onRefresh?.();
-        notify(
-          `Aktivitas ${sessionMeta.full} (${formatIndonesianDate(selectedDate, false)}) berhasil disimpan (${written} perubahan).`,
-          'success'
-        );
-      } else {
-        notify('Tidak ada perubahan baru untuk disimpan.', 'info');
-      }
-    } catch (err) {
-      notify(err instanceof Error ? err.message : 'Gagal menyimpan aktivitas kelas.', 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
-
   return (
     <div className="space-y-6">
+      {/* Unified Input Notice Banner */}
+      <section className="bg-[#FAF5E4] border border-[#E8DCA8] rounded-xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex items-start gap-3">
+          <Info className="w-5 h-5 text-[#B8860B] shrink-0 mt-0.5" />
+          <div>
+            <p className="text-sm font-bold text-[#1C2522]">
+              Pengisian Aktivitas Kini Disatukan dengan Absensi per Sesi
+            </p>
+            <p className="text-xs text-[#52605B] mt-0.5">
+              Agar lebih praktis, Ustadzah cukup mengisi absensi sekaligus aktivitas di kelas dalam satu halaman pada masing-masing sesi pembelajaran. Halaman ini menampilkan ringkasan dan grafik rekap aktivitas.
+            </p>
+          </div>
+        </div>
+
+        {onNavigate && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {ATTENDANCE_SESSIONS.map((sess) => (
+              <button
+                key={sess}
+                type="button"
+                onClick={() => onNavigate(SESSION_MENU_MAP[sess])}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-[#065F46] rounded-lg hover:bg-[#044634] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Isi {SESSION_INFO[sess].clock.replace(' WIB', '')}
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
       {/* Toolbar */}
       <section className="bg-white border border-[#E6E1D6] rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <p className="text-xs font-medium text-[#B8860B] mb-0.5">
-            Aktivitas Harian · {formatIndonesianDate(selectedDate, true)}
+            Ringkasan Harian · {formatIndonesianDate(selectedDate, true)}
           </p>
           <h2 className="text-lg sm:text-xl font-bold text-[#1C2522]">
-            Aktivitas di Kelas — {sessionMeta.full}
+            Rekap Aktivitas Kelas — {sessionMeta.full}
           </h2>
           <p className="text-xs text-[#72807A] mt-0.5">
-            Dicatat terpisah untuk 3 kali pembelajaran (08.00, 10.30, dan 14.00 WIB)
+            Pantau catatan aktivitas per sesi pembelajaran (08.00, 10.30, dan 14.00 WIB)
           </p>
         </div>
 
@@ -250,19 +207,10 @@ export function ActivitiesPage({
               onChange={(e) => {
                 if (e.target.value) onChangeDate(e.target.value);
               }}
-              aria-label="Pilih tanggal aktivitas"
+              aria-label="Pilih tanggal rekap aktivitas"
               className="bg-transparent text-sm font-mono font-medium text-[#1C2522] focus:outline-none"
             />
           </div>
-          <button
-            type="button"
-            onClick={handleMarkAllFocused}
-            disabled={students.length === 0}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-[#065F46] bg-[#ECFDF5] border border-[#C6E8D9] rounded-lg hover:bg-[#DCFCE7] transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
-          >
-            <CheckCheck className="w-4 h-4" />
-            Semua Sungguh-sungguh
-          </button>
           <button
             type="button"
             onClick={() => setWaModalOpen(true)}
@@ -272,23 +220,20 @@ export function ActivitiesPage({
             <MessageCircle className="w-4 h-4 text-[#065F46]" />
             Salin WA ({sessionMeta.clock.replace(' WIB', '')})
           </button>
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={saving || students.length === 0}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#065F46] rounded-lg hover:bg-[#044634] transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
-          >
-            <Save className="w-4 h-4" />
-            {saving
-              ? 'Menyimpan...'
-              : dirtyCount > 0
-              ? `Simpan (${dirtyCount})`
-              : `Simpan ${sessionMeta.label}`}
-          </button>
+          {onNavigate && (
+            <button
+              type="button"
+              onClick={() => onNavigate(SESSION_MENU_MAP[selectedSession])}
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#065F46] rounded-lg hover:bg-[#044634] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Isi / Ubah {sessionMeta.label}
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </section>
 
-      {/* 3-Session Tabs matching Attendance */}
+      {/* 3-Session Tabs */}
       <section className="grid grid-cols-1 sm:grid-cols-3 gap-3" role="tablist" aria-label="Pilih sesi aktivitas">
         {ATTENDANCE_SESSIONS.map((sess) => {
           const info = SESSION_INFO[sess];
@@ -372,7 +317,7 @@ export function ActivitiesPage({
         })}
       </section>
 
-      {/* Activity Recording List */}
+      {/* Read-only Daily Activity Breakdown */}
       <section className="bg-white border border-[#E6E1D6] rounded-xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-[#E6E1D6] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="relative max-w-xs w-full">
@@ -386,107 +331,71 @@ export function ActivitiesPage({
             />
           </div>
           <p className="text-xs text-[#72807A] tabular-nums">
-            Terisi: <strong className="text-[#1C2522] font-mono">{dailyCounts.filled}/{students.length}</strong> santri
+            Tercatat: <strong className="text-[#1C2522] font-mono">{dailyCounts.filled}/{students.length}</strong> santri
           </p>
         </div>
 
         {loading ? (
-          <div className="p-8 text-center text-sm text-[#72807A]">Memuat data aktivitas...</div>
+          <div className="p-8 text-center text-sm text-[#72807A]">Memuat rekap aktivitas...</div>
         ) : students.length === 0 ? (
           <div className="p-10 text-center text-sm text-[#52605B]">
             Belum ada data santri aktif. Silakan muat 18 santri awal terlebih dahulu.
           </div>
         ) : (
-          <div className="divide-y divide-[#EFECE4]">
-            {filteredStudents.map((s) => {
-              const current = draftActivity[s.id] ?? 'BELUM_DIISI';
-              const existing = recordMap.get(s.id);
-              const noteVal = draftNotes[s.id] ?? '';
-              return (
-                <div
-                  key={s.id}
-                  className="p-4 sm:px-5 flex flex-col lg:flex-row lg:items-center gap-3.5 hover:bg-[#F7F5F0]/50 transition-colors"
-                >
-                  <div className="flex items-center gap-3 lg:w-[270px] shrink-0 min-w-0">
-                    <span className="font-mono text-xs text-[#72807A] w-6 text-center tabular-nums shrink-0">
-                      {s.studentNumber}
-                    </span>
-                    <StudentAvatar name={s.name} photoUrl={s.photoUrl} gender={s.gender} size="sm" />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-[#1C2522] truncate">{s.name}</p>
-                      <p className="text-[11px] text-[#72807A] truncate">
-                        {current === 'BELUM_DIISI'
-                          ? 'Belum Diisi'
-                          : existing
-                          ? `Tercatat ${existing.recordedTimeWib}`
-                          : 'Draft baru'}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2 shrink-0">
-                    {ACTIVITY_OPTIONS.map((opt) => {
-                      const meta = ACTIVITY_META[opt];
-                      const active = current === opt;
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() =>
-                            setDraftActivity((prev) => ({
-                              ...prev,
-                              [s.id]: opt,
-                            }))
-                          }
-                          className={`px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap min-h-[38px] ${
-                            active
-                              ? meta.activeBg
-                              : 'bg-white text-[#52605B] border-[#E6E1D6] hover:bg-[#F7F5F0]'
-                          }`}
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-[#F7F5F0] border-b border-[#E6E1D6] text-[11px] font-semibold text-[#52605B] uppercase tracking-wider">
+                  <th className="py-2.5 px-4 w-12 text-center">No</th>
+                  <th className="py-2.5 px-4">Santri</th>
+                  <th className="py-2.5 px-4">Absensi</th>
+                  <th className="py-2.5 px-4">Aktivitas</th>
+                  <th className="py-2.5 px-4">Catatan Aktivitas</th>
+                  <th className="py-2.5 px-4 text-right">Waktu Catat</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EFECE4]">
+                {filteredStudents.map((s) => {
+                  const actRec = recordMap.get(s.id);
+                  const attRec = attendanceMap.get(s.id);
+                  const actMeta = ACTIVITY_META[actRec ? actRec.activity : 'BELUM_DIISI'];
+                  const attMeta = ATTENDANCE_META[attRec ? attRec.status : 'BELUM_DIISI'];
+                  return (
+                    <tr key={s.id} className="hover:bg-[#F7F5F0]/50 transition-colors">
+                      <td className="py-3 px-4 font-mono text-xs text-[#72807A] text-center tabular-nums">
+                        {s.studentNumber}
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <StudentAvatar name={s.name} photoUrl={s.photoUrl} gender={s.gender} size="sm" />
+                          <span className="text-sm font-semibold text-[#1C2522] truncate">{s.name}</span>
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <span
+                          className={`inline-block px-2.5 py-1 text-[11px] font-semibold rounded-md border ${attMeta.bg} ${attMeta.text} ${attMeta.border}`}
                         >
-                          {meta.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="flex-1 min-w-0">
-                    <input
-                      type="text"
-                      value={noteVal}
-                      onChange={(e) =>
-                        setDraftNotes((prev) => ({
-                          ...prev,
-                          [s.id]: e.target.value,
-                        }))
-                      }
-                      maxLength={LIMITS.activityNote}
-                      placeholder="Catatan kejadian khusus (opsional)..."
-                      className="w-full px-3 py-2 text-xs border border-[#E6E1D6] rounded-lg bg-white text-[#1C2522] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#065F46]/25 focus:border-[#065F46]"
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Bottom Save Bar */}
-        {students.length > 0 && (
-          <div className="px-5 py-4 bg-[#F7F5F0] border-t border-[#E6E1D6] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <p className="text-xs text-[#52605B]">
-              Data tersimpan per tanggal <strong>{selectedDate}</strong> dan{' '}
-              <strong>{sessionMeta.full}</strong>.
-            </p>
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={saving}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#065F46] rounded-lg hover:bg-[#044634] transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
-            >
-              <Save className="w-4 h-4" />
-              {saving ? 'Menyimpan...' : `Simpan Aktivitas ${sessionMeta.clock}`}
-            </button>
+                          {attMeta.label}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <span
+                          className={`inline-block px-2.5 py-1 text-[11px] font-semibold rounded-md border ${actMeta.bg} ${actMeta.text} ${actMeta.border}`}
+                        >
+                          {actMeta.label}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-xs text-[#52605B] max-w-[260px]">
+                        {actRec?.note ? actRec.note : <span className="text-[#9CA3AF]">-</span>}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono text-[11px] text-[#72807A] whitespace-nowrap">
+                        {actRec ? actRec.recordedTimeWib : '-'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </section>

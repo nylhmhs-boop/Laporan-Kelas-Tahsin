@@ -21,10 +21,10 @@ import { MenuKey } from './types';
 const PAGE_TITLES: Record<MenuKey, string> = {
   dashboard: 'Dashboard Kelas Tahsin',
   students: 'Data Master Santri & Santriwati',
-  'attendance-0800': 'Absensi Sesi 1 — 08.00 WIB',
-  'attendance-1030': 'Absensi Sesi 2 — 10.30 WIB',
-  'attendance-1400': 'Absensi Sesi 3 — 14.00 WIB',
-  activities: 'Aktivitas di Kelas',
+  'attendance-0800': 'Absensi & Aktivitas Sesi 1 — 08.00 WIB',
+  'attendance-1030': 'Absensi & Aktivitas Sesi 2 — 10.30 WIB',
+  'attendance-1400': 'Absensi & Aktivitas Sesi 3 — 14.00 WIB',
+  activities: 'Rekap Aktivitas Kelas',
   saturday: 'Perkembangan Hari Sabtu',
   monthly: 'Rekapitulasi Bulanan',
   reports: 'Laporan PDF, Excel & Cetak',
@@ -239,6 +239,7 @@ function TahsinShell() {
           pondokName={data.settings.pondokName}
           ustadzahName={data.settings.defaultUstadzahName}
           loading={data.loadingStudents || data.loadingMonthData}
+          onNavigate={setActiveMenu}
           onRefresh={data.refresh}
         />
       )}
