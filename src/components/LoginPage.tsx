@@ -5,7 +5,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 import { useToast } from './Toast';
 
 const LOGIN_ARCH_IMG = '/src/assets/images/login_islamic_arch_1798460610190.jpg';
-const PONDOK_EMBLEM_IMG = '/src/assets/images/pondok_emblem_1798460610143.jpg';
+const PONDOK_EMBLEM_IMG = '/assets/aistudio/WhatsApp_Image_2026-12-29_at_20.43.31_1271264a.jpeg';
 
 export function LoginPage() {
   const { needsSetup, envAdminMisconfigured, setupAdmin, loginWithName } = useAuth();
@@ -83,9 +83,8 @@ export function LoginPage() {
           <div className="flex items-center gap-3.5">
             <img
               src={PONDOK_EMBLEM_IMG}
-              alt="Lambang Pondok Qur'an Para Sahabat"
-              referrerPolicy="no-referrer"
-              className="w-12 h-12 rounded-xl object-cover border border-[#C59B27]/60 bg-[#FAF5E4]"
+              alt="Logo Pondok Qur'an Para Sahabat"
+              className="h-12 w-auto rounded-xl object-contain px-2 py-1 bg-white border border-white/25 shadow-sm shrink-0"
             />
             <div>
               <p className="text-sm font-semibold tracking-wide text-[#F3E9C9]">
@@ -136,9 +135,8 @@ export function LoginPage() {
           <div className="lg:hidden flex items-center gap-3 mb-8">
             <img
               src={PONDOK_EMBLEM_IMG}
-              alt="Lambang Pondok Qur'an Para Sahabat"
-              referrerPolicy="no-referrer"
-              className="w-11 h-11 rounded-xl object-cover border border-[#C59B27]/50 bg-[#FAF5E4]"
+              alt="Logo Pondok Qur'an Para Sahabat"
+              className="h-11 w-auto rounded-xl object-contain px-1.5 py-1 bg-white border border-[#E6E1D6] shrink-0"
             />
             <div>
               <h1 className="text-base font-bold text-[#1C2522] leading-tight">

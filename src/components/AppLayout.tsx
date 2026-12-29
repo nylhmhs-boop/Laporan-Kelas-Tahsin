@@ -16,7 +16,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 import { formatIndonesianDate, getWibDateKey, getWibTimeString, isTodaySaturdayWib } from '../lib/wib';
 import { MenuKey } from '../types';
 
-const PONDOK_EMBLEM_IMG = '/src/assets/images/pondok_emblem_1798460610143.jpg';
+const PONDOK_EMBLEM_IMG = '/assets/aistudio/WhatsApp_Image_2026-12-29_at_20.43.31_1271264a.jpeg';
 
 interface NavItem {
   key: MenuKey;
@@ -75,9 +75,8 @@ export function AppLayout({ activeMenu, onSelectMenu, pageTitle, children }: App
           >
             <img
               src={PONDOK_EMBLEM_IMG}
-              alt="Lambang Pondok Qur'an Para Sahabat"
-              referrerPolicy="no-referrer"
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg object-cover border border-[#C59B27]/60 bg-[#FAF5E4] shrink-0"
+              alt="Logo Pondok Qur'an Para Sahabat"
+              className="h-9 sm:h-10 w-auto rounded-lg object-contain px-1.5 py-0.5 bg-white shrink-0"
             />
             <div className="min-w-0">
               <p className="font-display text-sm sm:text-base font-bold text-white leading-tight truncate">
