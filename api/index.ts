@@ -41,11 +41,71 @@ try {
   // ignore if read-only
 }
 
-let cachedSessionSecret: string | null = null;
-function getSessionSecret(): string {
-  if (process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length >= 16) {
-    return process.env.SESSION_SECRET.trim();
+const IS_SERVERLESS = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+const KV_STORE_KEY = 'tahsin:store:v1';
+
+function stripEnvValue(raw: string): string {
+  let v = raw.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+  if (
+    v.length >= 2 &&
+    ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'")))
+  ) {
+    v = v.slice(1, -1).trim();
   }
+  return v;
+}
+
+function getEnvAdminName(): string {
+  return stripEnvValue(process.env.ADMIN_NAME || '');
+}
+
+function getEnvAdminPasscode(): string {
+  return stripEnvValue(process.env.ADMIN_PASSCODE || '');
+}
+
+function getKvConfig(): { url: string; token: string } | null {
+  const url = stripEnvValue(
+    process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || ''
+  ).replace(/\/+$/, '');
+  const token = stripEnvValue(
+    process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || ''
+  );
+  if (!url || !token || !/^https:\/\//i.test(url)) return null;
+  return { url, token };
+}
+
+function getStorageMode(): 'kv' | 'file' | 'ephemeral' {
+  if (getKvConfig()) return 'kv';
+  if (IS_SERVERLESS) return 'ephemeral';
+  return 'file';
+}
+
+let cachedSessionSecret: string | null = null;
+let cachedSessionSecretInput = '';
+function getSessionSecret(): string {
+  const explicit = stripEnvValue(process.env.SESSION_SECRET || '');
+  if (explicit.length >= 16) {
+    return explicit;
+  }
+
+  // Deterministic secret derived from server env credentials so Vercel serverless
+  // containers always verify each other's tokens and cookies without random 401 logouts.
+  const envName = getEnvAdminName();
+  const envPass = getEnvAdminPasscode();
+  if (envPass.length >= 4) {
+    const input = `${envName}\n${envPass}`;
+    if (cachedSessionSecret && cachedSessionSecretInput === input) {
+      return cachedSessionSecret;
+    }
+    const derived = crypto
+      .createHmac('sha256', 'tahsin-para-sahabat-session-v1')
+      .update(input)
+      .digest('hex');
+    cachedSessionSecret = derived;
+    cachedSessionSecretInput = input;
+    return derived;
+  }
+
   if (cachedSessionSecret) return cachedSessionSecret;
   try {
     if (fs.existsSync(SECRET_PATH)) {
@@ -66,14 +126,6 @@ function getSessionSecret(): string {
   }
   cachedSessionSecret = generated;
   return generated;
-}
-
-function getEnvAdminName(): string {
-  return (process.env.ADMIN_NAME || '').trim();
-}
-
-function getEnvAdminPasscode(): string {
-  return process.env.ADMIN_PASSCODE || '';
 }
 
 const LIMITS = {
@@ -246,44 +298,132 @@ function defaultStore(): StoreSchema {
   };
 }
 
-function saveStore(data: StoreSchema): void {
+function normalizeStoreData(parsed: Partial<StoreSchema>): StoreSchema {
+  const fallback = defaultStore();
+  return {
+    users: Array.isArray(parsed.users) ? parsed.users : [],
+    students: Array.isArray(parsed.students) ? parsed.students : fallback.students,
+    attendance: Array.isArray(parsed.attendance) ? parsed.attendance : [],
+    activities: Array.isArray(parsed.activities) ? parsed.activities : [],
+    weeklyRecords: Array.isArray(parsed.weeklyRecords) ? parsed.weeklyRecords : [],
+    monthlyReports: Array.isArray(parsed.monthlyReports) ? parsed.monthlyReports : [],
+    settings:
+      parsed.settings && typeof parsed.settings === 'object'
+        ? { ...fallback.settings, ...parsed.settings }
+        : fallback.settings,
+  };
+}
+
+function saveStoreToDisk(data: StoreSchema): boolean {
   try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
     const tmpPath = `${STORE_PATH}.tmp.${process.pid}.${Date.now()}`;
     fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf8');
     fs.renameSync(tmpPath, STORE_PATH);
+    try {
+      lastDiskMtimeMs = fs.statSync(STORE_PATH).mtimeMs;
+    } catch {
+      lastDiskMtimeMs = 0;
+    }
+    return true;
   } catch (err) {
-    console.error('Failed saving store:', err instanceof Error ? err.message : 'unknown');
+    console.error('Failed saving store to disk:', err instanceof Error ? err.message : 'unknown');
+    return false;
   }
 }
 
-function loadStore(): StoreSchema {
+function loadStoreFromDisk(): StoreSchema {
   try {
     if (!fs.existsSync(STORE_PATH)) {
       const initial = defaultStore();
-      saveStore(initial);
+      saveStoreToDisk(initial);
       return initial;
     }
     const raw = fs.readFileSync(STORE_PATH, 'utf8');
+    lastDiskMtimeMs = fs.statSync(STORE_PATH).mtimeMs;
     const parsed = JSON.parse(raw) as Partial<StoreSchema>;
-    const fallback = defaultStore();
-    return {
-      users: Array.isArray(parsed.users) ? parsed.users : [],
-      students: Array.isArray(parsed.students) ? parsed.students : fallback.students,
-      attendance: Array.isArray(parsed.attendance) ? parsed.attendance : [],
-      activities: Array.isArray(parsed.activities) ? parsed.activities : [],
-      weeklyRecords: Array.isArray(parsed.weeklyRecords) ? parsed.weeklyRecords : [],
-      monthlyReports: Array.isArray(parsed.monthlyReports) ? parsed.monthlyReports : [],
-      settings:
-        parsed.settings && typeof parsed.settings === 'object'
-          ? { ...fallback.settings, ...parsed.settings }
-          : fallback.settings,
-    };
+    return normalizeStoreData(parsed);
   } catch {
     return defaultStore();
   }
 }
 
-const store: StoreSchema = loadStore();
+let lastDiskMtimeMs = 0;
+let lastKvSyncAt = 0;
+let store: StoreSchema = loadStoreFromDisk();
+
+async function kvCommand(args: string[]): Promise<any> {
+  const kv = getKvConfig();
+  if (!kv) return null;
+  const res = await fetch(kv.url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${kv.token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(args),
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!res.ok) {
+    throw new Error(`KV HTTP ${res.status}`);
+  }
+  const data = (await res.json()) as { result?: any; error?: string };
+  if (data?.error) {
+    throw new Error(data.error);
+  }
+  return data?.result ?? null;
+}
+
+async function ensureStoreLoaded(force = false): Promise<void> {
+  const kv = getKvConfig();
+  if (kv) {
+    if (!force && lastKvSyncAt > 0 && Date.now() - lastKvSyncAt < 1500) {
+      return;
+    }
+    try {
+      const raw = await kvCommand(['GET', KV_STORE_KEY]);
+      if (typeof raw === 'string' && raw.length > 0) {
+        const parsed = JSON.parse(raw) as Partial<StoreSchema>;
+        store = normalizeStoreData(parsed);
+      } else {
+        // First time initializing KV: seed current defaults safely
+        await kvCommand(['SET', KV_STORE_KEY, JSON.stringify(store)]);
+      }
+      lastKvSyncAt = Date.now();
+    } catch (err) {
+      console.error('Failed loading store from KV:', err instanceof Error ? err.message : 'unknown');
+    }
+    return;
+  }
+
+  // Local / container file sync: reload if file changed externally
+  try {
+    if (fs.existsSync(STORE_PATH)) {
+      const stat = fs.statSync(STORE_PATH);
+      if (stat.mtimeMs > lastDiskMtimeMs) {
+        store = loadStoreFromDisk();
+      }
+    }
+  } catch {
+    // keep current in-memory store
+  }
+}
+
+async function persistStore(data: StoreSchema): Promise<void> {
+  const kv = getKvConfig();
+  if (kv) {
+    await kvCommand(['SET', KV_STORE_KEY, JSON.stringify(data)]);
+    lastKvSyncAt = Date.now();
+    saveStoreToDisk(data); // best-effort local mirror
+    return;
+  }
+  const ok = saveStoreToDisk(data);
+  if (!ok && !IS_SERVERLESS) {
+    throw new Error('Gagal menyimpan data ke penyimpanan server. Silakan coba kembali.');
+  }
+}
 
 function toPublicUser(u: StoredUser) {
   return {
@@ -351,8 +491,14 @@ function getWeekNumberFromDateKey(dateKey: string): number {
   return Math.min(53, Math.max(1, Math.floor(diffDays / 7) + 1));
 }
 
+function isEnvAdminMisconfigured(): boolean {
+  const name = getEnvAdminName();
+  const pass = cleanPasscode(getEnvAdminPasscode());
+  return (Boolean(name) && pass.length < 4) || (!name && pass.length >= 4);
+}
+
 function isEnvAdminActive(): boolean {
-  return cleanPasscode(getEnvAdminPasscode()).length >= 4;
+  return getEnvAdminName().length >= 2 && cleanPasscode(getEnvAdminPasscode()).length >= 4;
 }
 
 interface AuthedRequest extends Request {
@@ -552,18 +698,28 @@ export function createApiApp() {
     next(err);
   });
 
-  app.use('/api', (_req, res, next) => {
+  app.use('/api', async (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.setHeader('Pragma', 'no-cache');
+    if (req.path.startsWith('/uploads/')) {
+      next();
+      return;
+    }
+    const forceSync = req.method !== 'GET' || req.path === '/auth/login' || req.path === '/bootstrap';
+    await ensureStoreLoaded(forceSync);
     next();
   });
 
   // === Auth Routes ===
   app.get('/api/auth/status', (_req, res) => {
     const hasUsers = store.users.some((u) => u.role === 'admin' && u.isActive);
+    const envActive = isEnvAdminActive();
+    const envMisconfigured = isEnvAdminMisconfigured();
     res.json({
-      needsSetup: !hasUsers && !isEnvAdminActive(),
-      envAdminEnabled: isEnvAdminActive(),
+      needsSetup: !hasUsers && !envActive && !envMisconfigured,
+      envAdminEnabled: envActive,
+      envAdminMisconfigured: envMisconfigured,
+      storageMode: getStorageMode(),
     });
   });
 
@@ -599,10 +755,25 @@ export function createApiApp() {
     });
   });
 
+  const saveStoreOrFail = async (res: Response): Promise<boolean> => {
+    try {
+      await persistStore(store);
+      return true;
+    } catch (err) {
+      res.status(500).json({
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Gagal menyimpan data ke server. Silakan coba kembali.',
+      });
+      return false;
+    }
+  };
+
   // One-time first-run setup route: locks once an admin exists or ADMIN_PASSCODE is configured
-  app.post('/api/auth/setup', (req, res) => {
+  app.post('/api/auth/setup', async (req, res) => {
     const hasAdmin = store.users.some((u) => u.role === 'admin' && u.isActive);
-    if (hasAdmin || isEnvAdminActive()) {
+    if (hasAdmin || isEnvAdminActive() || isEnvAdminMisconfigured()) {
       res.status(403).json({
         error: 'Akun utama sudah aktif. Silakan masuk menggunakan nama dan kata sandi Anda.',
         needsSetup: false,
@@ -638,7 +809,10 @@ export function createApiApp() {
     };
     store.users.push(user);
     store.settings.defaultUstadzahName = displayName;
-    saveStore(store);
+    if (!(await saveStoreOrFail(res))) {
+      store.users = store.users.filter((u) => u.uid !== user.uid);
+      return;
+    }
 
     const token = signToken({
       uid: user.uid,
@@ -739,7 +913,7 @@ export function createApiApp() {
     res.json({ ok: true });
   });
 
-  app.post('/api/auth/change-password', requireAuth, (req: AuthedRequest, res) => {
+  app.post('/api/auth/change-password', requireAuth, async (req: AuthedRequest, res) => {
     const actor = req.authUser!;
     if (actor.uid === 'env-admin') {
       res
@@ -763,7 +937,7 @@ export function createApiApp() {
     actor.passwordHash = hash;
     actor.tokenVersion += 1;
     actor.updatedAt = new Date().toISOString();
-    saveStore(store);
+    if (!(await saveStoreOrFail(res))) return;
 
     const token = signToken({
       uid: actor.uid,
@@ -807,6 +981,7 @@ export function createApiApp() {
       activities,
       weeklyRecords,
       settings: store.settings,
+      storageMode: getStorageMode(),
     });
   });
 
@@ -854,7 +1029,7 @@ export function createApiApp() {
   });
 
   // === Students CRUD (Admin mutations) ===
-  app.post('/api/students/seed', requireAuth, requireAdmin, (req: AuthedRequest, res) => {
+  app.post('/api/students/seed', requireAuth, requireAdmin, async (req: AuthedRequest, res) => {
     const actor = req.authUser!;
     const now = new Date().toISOString();
     let created = 0;
@@ -872,11 +1047,11 @@ export function createApiApp() {
         created++;
       }
     }
-    if (created > 0) saveStore(store);
+    if (created > 0 && !(await saveStoreOrFail(res))) return;
     res.json({ created });
   });
 
-  app.post('/api/students', requireAuth, requireAdmin, (req: AuthedRequest, res) => {
+  app.post('/api/students', requireAuth, requireAdmin, async (req: AuthedRequest, res) => {
     const actor = req.authUser!;
     const name = clampStr(req.body?.name, LIMITS.studentName).toUpperCase();
     const gender = VALID_GENDERS.has(req.body?.gender) ? req.body.gender : 'L';
@@ -904,11 +1079,11 @@ export function createApiApp() {
       updatedAt: now,
     };
     store.students.push(record);
-    saveStore(store);
+    if (!(await saveStoreOrFail(res))) return;
     res.status(201).json({ student: record });
   });
 
-  app.put('/api/students/:id', requireAuth, requireAdmin, (req: AuthedRequest, res) => {
+  app.put('/api/students/:id', requireAuth, requireAdmin, async (req: AuthedRequest, res) => {
     const id = String(req.params.id || '');
     if (!SAFE_ID_RE.test(id)) {
       res.status(400).json({ error: 'ID santri tidak valid.' });
@@ -939,11 +1114,11 @@ export function createApiApp() {
       updatedAt: new Date().toISOString(),
     };
     store.students[idx] = updated;
-    saveStore(store);
+    if (!(await saveStoreOrFail(res))) return;
     res.json({ student: updated });
   });
 
-  app.patch('/api/students/:id/toggle', requireAuth, requireAdmin, (req: AuthedRequest, res) => {
+  app.patch('/api/students/:id/toggle', requireAuth, requireAdmin, async (req: AuthedRequest, res) => {
     const id = String(req.params.id || '');
     const idx = store.students.findIndex((s) => s.id === id);
     if (idx === -1) {
@@ -955,11 +1130,11 @@ export function createApiApp() {
       isActive: !store.students[idx].isActive,
       updatedAt: new Date().toISOString(),
     };
-    saveStore(store);
+    if (!(await saveStoreOrFail(res))) return;
     res.json({ student: store.students[idx] });
   });
 
-  app.delete('/api/students/:id', requireAuth, requireAdmin, (req: AuthedRequest, res) => {
+  app.delete('/api/students/:id', requireAuth, requireAdmin, async (req: AuthedRequest, res) => {
     const id = String(req.params.id || '');
     const prevLen = store.students.length;
     store.students = store.students.filter((s) => s.id !== id);
@@ -967,12 +1142,12 @@ export function createApiApp() {
       res.status(404).json({ error: 'Data santri tidak ditemukan.' });
       return;
     }
-    saveStore(store);
+    if (!(await saveStoreOrFail(res))) return;
     res.json({ ok: true });
   });
 
   // === Attendance Batch (Staff) ===
-  app.post('/api/attendance/batch', requireAuth, (req: AuthedRequest, res) => {
+  app.post('/api/attendance/batch', requireAuth, async (req: AuthedRequest, res) => {
     const actor = req.authUser!;
     const date = typeof req.body?.date === 'string' ? req.body.date : '';
     const session = typeof req.body?.session === 'string' ? req.body.session : '';
@@ -1033,12 +1208,12 @@ export function createApiApp() {
       savedCount++;
     }
 
-    if (savedCount > 0) saveStore(store);
+    if (savedCount > 0 && !(await saveStoreOrFail(res))) return;
     res.json({ savedCount });
   });
 
   // === Classroom Activities Batch (Staff, 3 sessions matching attendance) ===
-  app.post('/api/activities/batch', requireAuth, (req: AuthedRequest, res) => {
+  app.post('/api/activities/batch', requireAuth, async (req: AuthedRequest, res) => {
     const actor = req.authUser!;
     const date = typeof req.body?.date === 'string' ? req.body.date : '';
     const session = typeof req.body?.session === 'string' ? req.body.session : '';
@@ -1110,12 +1285,12 @@ export function createApiApp() {
       savedCount++;
     }
 
-    if (savedCount > 0) saveStore(store);
+    if (savedCount > 0 && !(await saveStoreOrFail(res))) return;
     res.json({ savedCount });
   });
 
   // === Weekly Saturday Evaluation (Staff) ===
-  app.post('/api/weekly', requireAuth, (req: AuthedRequest, res) => {
+  app.post('/api/weekly', requireAuth, async (req: AuthedRequest, res) => {
     const actor = req.authUser!;
     const date = typeof req.body?.date === 'string' ? req.body.date : '';
     const studentId = typeof req.body?.studentId === 'string' ? req.body.studentId : '';
@@ -1169,12 +1344,12 @@ export function createApiApp() {
         updatedAt: now,
       });
     }
-    saveStore(store);
+    if (!(await saveStoreOrFail(res))) return;
     res.json({ id });
   });
 
   // === Monthly Report Snapshots (Staff) ===
-  app.post('/api/monthly-reports', requireAuth, (req: AuthedRequest, res) => {
+  app.post('/api/monthly-reports', requireAuth, async (req: AuthedRequest, res) => {
     const actor = req.authUser!;
     const monthKey = typeof req.body?.monthKey === 'string' ? req.body.monthKey : '';
     const scopeId = typeof req.body?.scopeId === 'string' ? req.body.scopeId : '';
@@ -1220,12 +1395,12 @@ export function createApiApp() {
         updatedAt: now,
       });
     }
-    saveStore(store);
+    if (!(await saveStoreOrFail(res))) return;
     res.json({ id });
   });
 
   // === Official Settings ===
-  app.put('/api/settings', requireAuth, requireAdmin, (req: AuthedRequest, res) => {
+  app.put('/api/settings', requireAuth, requireAdmin, async (req: AuthedRequest, res) => {
     const actor = req.authUser!;
     const semester = req.body?.semester === 'Genap' ? 'Genap' : 'Ganjil';
     store.settings = {
@@ -1241,7 +1416,7 @@ export function createApiApp() {
       updatedBy: actor.uid,
       updatedAt: new Date().toISOString(),
     };
-    saveStore(store);
+    if (!(await saveStoreOrFail(res))) return;
     res.json({ settings: store.settings });
   });
 
@@ -1250,7 +1425,7 @@ export function createApiApp() {
     res.json({ users: store.users.map(toPublicUser) });
   });
 
-  app.post('/api/users', requireAuth, requireAdmin, (req, res) => {
+  app.post('/api/users', requireAuth, requireAdmin, async (req, res) => {
     const displayName = clampStr(req.body?.displayName, LIMITS.displayName);
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const role = VALID_ROLES.has(req.body?.role) ? req.body.role : 'ustadzah';
@@ -1283,11 +1458,14 @@ export function createApiApp() {
       updatedAt: now,
     };
     store.users.push(newUser);
-    saveStore(store);
+    if (!(await saveStoreOrFail(res))) {
+      store.users = store.users.filter((u) => u.uid !== newUser.uid);
+      return;
+    }
     res.status(201).json({ user: toPublicUser(newUser) });
   });
 
-  app.patch('/api/users/me', requireAuth, (req: AuthedRequest, res) => {
+  app.patch('/api/users/me', requireAuth, async (req: AuthedRequest, res) => {
     const actor = req.authUser!;
     if (actor.uid === 'env-admin') {
       res
@@ -1308,11 +1486,11 @@ export function createApiApp() {
     actor.displayName = displayName;
     actor.normalizedName = normalized;
     actor.updatedAt = new Date().toISOString();
-    saveStore(store);
+    if (!(await saveStoreOrFail(res))) return;
     res.json({ user: toPublicUser(actor) });
   });
 
-  app.patch('/api/users/:uid', requireAuth, requireAdmin, (req: AuthedRequest, res) => {
+  app.patch('/api/users/:uid', requireAuth, requireAdmin, async (req: AuthedRequest, res) => {
     const uid = String(req.params.uid || '');
     const target = store.users.find((u) => u.uid === uid);
     if (!target) {
@@ -1337,13 +1515,20 @@ export function createApiApp() {
       target.tokenVersion += 1;
     }
     target.updatedAt = new Date().toISOString();
-    saveStore(store);
+    if (!(await saveStoreOrFail(res))) return;
     res.json({ user: toPublicUser(target) });
   });
 
   // Unknown API routes return JSON 404
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Endpoint tidak ditemukan.' });
+  });
+
+  // Final JSON error handler for API errors
+  app.use('/api', (err: any, _req: Request, res: Response, _next: NextFunction) => {
+    console.error('Unhandled API error:', err instanceof Error ? err.message : 'unknown');
+    if (res.headersSent) return;
+    res.status(500).json({ error: 'Terjadi gangguan pada server. Silakan coba kembali.' });
   });
 
   return app;

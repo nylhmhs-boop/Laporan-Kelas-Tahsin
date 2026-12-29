@@ -8,7 +8,7 @@ const LOGIN_ARCH_IMG = '/src/assets/images/login_islamic_arch_1798460610190.jpg'
 const PONDOK_EMBLEM_IMG = '/src/assets/images/pondok_emblem_1798460610143.jpg';
 
 export function LoginPage() {
-  const { needsSetup, setupAdmin, loginWithName } = useAuth();
+  const { needsSetup, envAdminMisconfigured, setupAdmin, loginWithName } = useAuth();
   const { notify } = useToast();
 
   const [name, setName] = useState('');
@@ -161,6 +161,17 @@ export function LoginPage() {
                 : 'Masukkan nama Ustadzah atau Admin beserta kata sandi Anda.'}
             </p>
 
+            {envAdminMisconfigured && (
+              <div
+                role="alert"
+                className="mb-5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed"
+              >
+                Konfigurasi akun server belum lengkap. Pastikan kedua variabel{' '}
+                <strong>ADMIN_NAME</strong> dan <strong>ADMIN_PASSCODE</strong> (minimal 4 karakter)
+                sudah diisi pada pengaturan hosting lalu muat ulang/redeploy.
+              </div>
+            )}
+
             {needsSetup && (
               <div className="mb-5 p-3.5 rounded-xl bg-[#FAF5E4] border border-[#E8DCA8] flex items-start gap-2.5 text-xs text-[#6B500B] leading-relaxed">
                 <ShieldCheck className="w-4 h-4 text-[#B8860B] shrink-0 mt-0.5" />
@@ -254,6 +265,9 @@ export function LoginPage() {
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Ketik ulang kata sandi"
                       autoComplete="new-password"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
                       enterKeyHint="go"
                       required
                       minLength={5}

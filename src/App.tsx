@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { ShieldAlert } from 'lucide-react';
+import { useCallback, useState } from 'react';
+import { AlertTriangle, RefreshCw, ShieldAlert } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { ToastProvider } from './components/Toast';
+import { ToastProvider, useToast } from './components/Toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LoginPage } from './components/LoginPage';
 import { AppLayout } from './components/AppLayout';
@@ -32,7 +32,9 @@ const PAGE_TITLES: Record<MenuKey, string> = {
 };
 
 function TahsinShell() {
-  const { user, profile, authReady, isAdmin, isVerified, logout } = useAuth();
+  const { user, profile, authReady, isAdmin, isVerified, storageMode, clearSession, logout } =
+    useAuth();
+  const { notify } = useToast();
   const [activeMenu, setActiveMenu] = useState<MenuKey>('dashboard');
 
   const todayKey = getWibDateKey();
@@ -50,7 +52,20 @@ function TahsinShell() {
       ? `${monthYear.year}-${String(monthYear.month).padStart(2, '0')}`
       : getWibMonthKey(selectedDate);
 
-  const data = useTahsinData(authReady, user?.uid, isVerified, isAdmin, activeMonthKey);
+  const handleUnauthorized = useCallback(() => {
+    clearSession();
+    notify('Sesi Anda telah berakhir. Silakan masuk kembali.', 'error');
+  }, [clearSession, notify]);
+
+  const data = useTahsinData(
+    authReady,
+    user?.uid,
+    isVerified,
+    isAdmin,
+    activeMonthKey,
+    handleUnauthorized
+  );
+  const effectiveStorageMode = data.storageMode ?? storageMode;
 
   if (!authReady) {
     return (
@@ -108,6 +123,42 @@ function TahsinShell() {
       onSelectMenu={setActiveMenu}
       pageTitle={PAGE_TITLES[activeMenu]}
     >
+      {effectiveStorageMode === 'ephemeral' && (
+        <div
+          role="alert"
+          className="mb-5 p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-start gap-3 leading-relaxed no-print"
+        >
+          <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+          <p>
+            <strong>Penyimpanan belum permanen:</strong> Aplikasi sedang berjalan di server sementara
+            sehingga data absensi dan aktivitas dapat terhapus saat server dimulai ulang. Agar data
+            tersimpan permanen di semua perangkat, hubungkan database{' '}
+            <strong>Upstash Redis</strong> melalui menu <em>Storage</em> di dashboard hosting lalu
+            redeploy.
+          </p>
+        </div>
+      )}
+
+      {data.loadError && (
+        <div
+          role="alert"
+          className="mb-5 p-4 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
+            <p>{data.loadError}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void data.refresh()}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-white border border-red-200 text-red-800 font-semibold hover:bg-red-100/60 shrink-0 cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Coba Muat Ulang
+          </button>
+        </div>
+      )}
+
       {activeMenu === 'dashboard' && (
         <DashboardPage
           todayKey={todayKey}

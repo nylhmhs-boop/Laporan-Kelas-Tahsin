@@ -2,6 +2,8 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { apiRequest, setSessionToken } from '../lib/api';
 import { UserProfile } from '../types';
 
+export type StorageMode = 'kv' | 'file' | 'ephemeral';
+
 export interface AuthUser {
   uid: string;
   displayName: string;
@@ -16,6 +18,8 @@ interface AuthContextValue {
   authReady: boolean;
   needsSetup: boolean;
   envAdminEnabled: boolean;
+  envAdminMisconfigured: boolean;
+  storageMode: StorageMode;
   isAdmin: boolean;
   isVerified: boolean;
   setupAdmin: (name: string, password: string) => Promise<void>;
@@ -23,6 +27,7 @@ interface AuthContextValue {
   refreshAuthStatus: () => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   updateProfileLocal: (updated: UserProfile) => void;
+  clearSession: () => void;
   logout: () => Promise<void>;
 }
 
@@ -34,6 +39,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [needsSetup, setNeedsSetup] = useState(false);
   const [envAdminEnabled, setEnvAdminEnabled] = useState(false);
+  const [envAdminMisconfigured, setEnvAdminMisconfigured] = useState(false);
+  const [storageMode, setStorageMode] = useState<StorageMode>('file');
 
   const applyAuthenticatedUser = useCallback((token: string, nextUser: UserProfile) => {
     setSessionToken(token);
@@ -47,16 +54,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setProfile(nextUser);
   }, []);
 
+  const clearSession = useCallback(() => {
+    setSessionToken(null);
+    setUser(null);
+    setProfile(null);
+  }, []);
+
   const refreshAuthStatus = useCallback(async () => {
     try {
       const [status, session] = await Promise.all([
-        apiRequest<{ needsSetup: boolean; envAdminEnabled: boolean }>('/api/auth/status'),
+        apiRequest<{
+          needsSetup: boolean;
+          envAdminEnabled: boolean;
+          envAdminMisconfigured?: boolean;
+          storageMode?: StorageMode;
+        }>('/api/auth/status'),
         apiRequest<{ authenticated: boolean; token?: string; user?: UserProfile }>(
           '/api/auth/session'
         ).catch(() => ({ authenticated: false as const })),
       ]);
       setNeedsSetup(Boolean(status?.needsSetup));
       setEnvAdminEnabled(Boolean(status?.envAdminEnabled));
+      setEnvAdminMisconfigured(Boolean(status?.envAdminMisconfigured));
+      if (
+        status?.storageMode === 'kv' ||
+        status?.storageMode === 'file' ||
+        status?.storageMode === 'ephemeral'
+      ) {
+        setStorageMode(status.storageMode);
+      }
       if (session?.authenticated && session.token && session.user) {
         applyAuthenticatedUser(session.token, session.user);
       }
@@ -148,10 +174,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Clear local session regardless of network outcome
     }
-    setSessionToken(null);
-    setUser(null);
-    setProfile(null);
-  }, []);
+    clearSession();
+  }, [clearSession]);
 
   const isVerified = Boolean(user);
   const isAdmin = Boolean(user && user.role === 'admin');
@@ -164,6 +188,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         authReady,
         needsSetup,
         envAdminEnabled,
+        envAdminMisconfigured,
+        storageMode,
         isAdmin,
         isVerified,
         setupAdmin,
@@ -171,6 +197,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         refreshAuthStatus,
         changePassword,
         updateProfileLocal,
+        clearSession,
         logout,
       }}
     >
