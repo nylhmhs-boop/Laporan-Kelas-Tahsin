@@ -66,7 +66,7 @@ export async function apiRequest<T = any>(
     if (res.status >= 500) {
       throw new ApiError(
         data?.error ||
-          `Terjadi gangguan pada server (${res.status}). Pastikan Environment Variables ADMIN_NAME dan ADMIN_PASSCODE sudah diatur di hosting lalu redeploy.`,
+          `Terjadi gangguan pada server (${res.status}). Pastikan Environment Variables ADMIN_PASSCODE, USTADZAH_PASSCODE, dan MUDIR_PASSCODE sudah diatur di hosting lalu redeploy.`,
         res.status
       );
     }
