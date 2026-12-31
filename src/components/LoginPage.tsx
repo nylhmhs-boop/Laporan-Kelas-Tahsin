@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BookOpen, Crown, Eye, EyeOff, Lock, Shield, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { UserRole } from '../types';
@@ -65,6 +65,12 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    if (needsSetup) {
+      setSelectedRole('admin');
+    }
+  }, [needsSetup]);
 
   const activePortal =
     PORTAL_LIST.find((p) => p.role === selectedRole) ?? PORTAL_LIST[0];

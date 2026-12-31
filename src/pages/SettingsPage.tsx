@@ -72,6 +72,7 @@ export function SettingsPage({ settings, onRefresh }: SettingsPageProps) {
   const [portalAdminPass, setPortalAdminPass] = useState('');
   const [portalUstadzahPass, setPortalUstadzahPass] = useState('');
   const [portalMudirPass, setPortalMudirPass] = useState('');
+  const [showPortalPass, setShowPortalPass] = useState(false);
   const [savingPortals, setSavingPortals] = useState(false);
 
   const isPortalUser = Boolean(
@@ -405,7 +406,7 @@ export function SettingsPage({ settings, onRefresh }: SettingsPageProps) {
                       </span>
                     </div>
                     <input
-                      type="password"
+                      type={showPortalPass ? 'text' : 'password'}
                       value={item.value}
                       onChange={(e) => item.setter(e.target.value)}
                       disabled={Boolean(st?.envEnabled)}
@@ -427,6 +428,16 @@ export function SettingsPage({ settings, onRefresh }: SettingsPageProps) {
                 );
               })}
             </div>
+
+            <label className="inline-flex items-center gap-2 text-xs text-[#52605B] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={showPortalPass}
+                onChange={(e) => setShowPortalPass(e.target.checked)}
+                className="rounded border-[#CFC9BC] text-[#065F46] focus:ring-[#065F46]/30"
+              />
+              Tampilkan kata sandi yang diketik
+            </label>
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
               <p className="text-[11px] text-[#72807A] leading-relaxed">

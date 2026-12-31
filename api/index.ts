@@ -114,6 +114,24 @@ function getSessionSecret(): string {
     return derived;
   }
 
+  // When passcodes are managed strictly inside the app (no env passcodes),
+  // derive deterministically from the shared KV token so all Vercel serverless
+  // containers verify each other's sessions consistently without extra env vars.
+  const kv = getKvConfig();
+  if (kv) {
+    const input = `kv:${kv.url}\n${kv.token}`;
+    if (cachedSessionSecret && cachedSessionSecretInput === input) {
+      return cachedSessionSecret;
+    }
+    const derived = crypto
+      .createHmac('sha256', 'tahsin-para-sahabat-kv-session-v1')
+      .update(input)
+      .digest('hex');
+    cachedSessionSecret = derived;
+    cachedSessionSecretInput = input;
+    return derived;
+  }
+
   if (cachedSessionSecret) return cachedSessionSecret;
   try {
     if (fs.existsSync(SECRET_PATH)) {
