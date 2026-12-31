@@ -53,6 +53,7 @@ export function LoginPage() {
     needsSetup,
     envAdminMisconfigured,
     portals,
+    storageMode,
     setupAdminPasscode,
     loginWithRole,
   } = useAuth();
@@ -258,6 +259,18 @@ export function LoginPage() {
                 ? 'Tentukan kata sandi awal portal Admin. Setelah masuk, Anda dapat mengatur kata sandi Ustadzah dan Mudir melalui menu Pengaturan.'
                 : activePortal.subtitle}
             </p>
+
+            {storageMode === 'ephemeral' && (
+              <div
+                role="alert"
+                className="mb-5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed"
+              >
+                <strong>Penyimpanan sementara aktif:</strong> Hubungkan{' '}
+                <strong>Upstash Redis</strong> di menu <strong>Storage</strong> Vercel lalu{' '}
+                <strong>Redeploy</strong> agar kata sandi dan data santri tersimpan permanen dan
+                sinkron di semua perangkat.
+              </div>
+            )}
 
             {envAdminMisconfigured && (
               <div

@@ -364,6 +364,18 @@ export function SettingsPage({ settings, onRefresh }: SettingsPageProps) {
           </div>
 
           <form onSubmit={handleSavePortalPasscodes} className="space-y-4">
+            {(portals.admin?.envEnabled || portals.ustadzah?.envEnabled || portals.mudir?.envEnabled) && (
+              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
+                <strong>Catatan Sinkronisasi:</strong> Portal yang bertanda{' '}
+                <strong>Dari Server</strong> saat ini masih dikunci oleh variabel lingkungan hosting (
+                <strong>ADMIN_PASSCODE</strong> / <strong>USTADZAH_PASSCODE</strong> /{' '}
+                <strong>MUDIR_PASSCODE</strong>), sehingga tidak bisa diubah dari halaman ini. Hapus
+                variabel tersebut di menu <strong>Secrets</strong> (AI Studio) atau{' '}
+                <strong>Environment Variables</strong> (Vercel) lalu redeploy jika ingin mengatur
+                semua kata sandi langsung di dalam aplikasi.
+              </div>
+            )}
+
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {([
                 {
@@ -447,7 +459,12 @@ export function SettingsPage({ settings, onRefresh }: SettingsPageProps) {
               </p>
               <button
                 type="submit"
-                disabled={savingPortals}
+                disabled={
+                  savingPortals ||
+                  (Boolean(portals.admin?.envEnabled) &&
+                    Boolean(portals.ustadzah?.envEnabled) &&
+                    Boolean(portals.mudir?.envEnabled))
+                }
                 className="inline-flex items-center justify-center gap-2 px-5 py-2 bg-[#065F46] text-white text-sm font-semibold rounded-lg hover:bg-[#044634] transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
               >
                 <Save className="w-4 h-4" />

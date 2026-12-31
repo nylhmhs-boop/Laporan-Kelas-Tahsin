@@ -802,7 +802,12 @@ export function createApiApp() {
       next();
       return;
     }
-    const forceSync = req.method !== 'GET' || req.path === '/auth/login' || req.path === '/bootstrap';
+    const forceSync =
+      req.method !== 'GET' ||
+      req.path === '/auth/login' ||
+      req.path === '/auth/status' ||
+      req.path === '/auth/session' ||
+      req.path === '/bootstrap';
     await ensureStoreLoaded(forceSync);
     next();
   });
