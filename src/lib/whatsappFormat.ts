@@ -7,8 +7,11 @@ import {
   AttendanceStatus,
   ClassroomActivityRecord,
   ClassroomActivityType,
+  EVALUATION_META,
+  EvaluationLevel,
   SESSION_INFO,
   Student,
+  WeeklyDevelopmentRecord,
   getActivitySession,
 } from '../types';
 
@@ -27,6 +30,7 @@ export interface WhatsAppReportOptions {
 }
 
 const DIVIDER = '━━━━━━━━━━━━━━━━━━━━';
+const SUB_DIVIDER = '────────────────────';
 
 function toTitleCaseName(name: string): string {
   return name
@@ -242,6 +246,263 @@ export function buildWhatsAppDailyReport(opts: WhatsAppReportOptions): string {
   if (ustadzahName.trim()) {
     lines.push('');
     lines.push(`_${ustadzahName.trim()}_`);
+  }
+  lines.push("Wassalamu'alaikum Wr. Wb.");
+
+  return lines.join('\n');
+}
+
+export interface SaturdayStudentReportOptions {
+  record: Pick<
+    WeeklyDevelopmentRecord,
+    | 'date'
+    | 'weekNumber'
+    | 'studentName'
+    | 'quranReading'
+    | 'fluency'
+    | 'makharijulHuruf'
+    | 'tajwid'
+    | 'concentration'
+    | 'discipline'
+    | 'attitudeAndAdab'
+    | 'masteredSkills'
+    | 'needsImprovement'
+    | 'specialNote'
+    | 'nextWeekRecommendation'
+    | 'evaluation'
+  > & { recordedByName?: string };
+  pondokName?: string;
+  ustadzahName?: string;
+  customNote?: string;
+}
+
+export function buildWhatsAppSaturdayStudentReport(opts: SaturdayStudentReportOptions): string {
+  const {
+    record,
+    pondokName = "Pondok Qur'an Para Sahabat",
+    ustadzahName = '',
+    customNote = '',
+  } = opts;
+
+  const lines: string[] = [];
+  const evalLabel = EVALUATION_META[record.evaluation]?.label ?? record.evaluation;
+  const senderName = (ustadzahName || record.recordedByName || '').trim();
+
+  lines.push("Assalamu'alaikum Wr. Wb.");
+  lines.push('');
+  lines.push('*CATATAN PERKEMBANGAN MINGGUAN*');
+  lines.push(`*KELAS TAHSIN — ${pondokName.toUpperCase()}*`);
+  lines.push(DIVIDER);
+  lines.push(`Nama Santri : *${toTitleCaseName(record.studentName)}*`);
+  lines.push(`Hari/Tgl    : ${formatIndonesianDate(record.date, true)}`);
+  lines.push(`Pekan ke    : ${record.weekNumber}`);
+  lines.push(`Predikat    : *${evalLabel}*`);
+  lines.push(DIVIDER);
+
+  let sectionNumber = 0;
+  const nextSectionLabel = (title: string) => {
+    const letter = String.fromCharCode(65 + sectionNumber);
+    sectionNumber += 1;
+    return `*${letter}. ${title}*`;
+  };
+
+  const readingItems: string[] = [];
+  if (record.quranReading.trim()) readingItems.push(`• Bacaan Al-Qur'an : ${record.quranReading.trim()}`);
+  if (record.fluency.trim()) readingItems.push(`• Kelancaran       : ${record.fluency.trim()}`);
+  if (record.makharijulHuruf.trim()) readingItems.push(`• Makharijul Huruf : ${record.makharijulHuruf.trim()}`);
+  if (record.tajwid.trim()) readingItems.push(`• Tajwid           : ${record.tajwid.trim()}`);
+  if (readingItems.length > 0) {
+    lines.push('');
+    lines.push(nextSectionLabel('PERKEMBANGAN BACAAN'));
+    lines.push(...readingItems);
+  }
+
+  const attitudeItems: string[] = [];
+  if (record.concentration.trim()) attitudeItems.push(`• Konsentrasi  : ${record.concentration.trim()}`);
+  if (record.discipline.trim()) attitudeItems.push(`• Kedisiplinan : ${record.discipline.trim()}`);
+  if (record.attitudeAndAdab.trim()) attitudeItems.push(`• Sikap & Adab : ${record.attitudeAndAdab.trim()}`);
+  if (attitudeItems.length > 0) {
+    lines.push('');
+    lines.push(nextSectionLabel('SIKAP & KEDISIPLINAN'));
+    lines.push(...attitudeItems);
+  }
+
+  const evalItems: string[] = [];
+  if (record.masteredSkills.trim()) evalItems.push(`• Sudah Dikuasai   : ${record.masteredSkills.trim()}`);
+  if (record.needsImprovement.trim()) evalItems.push(`• Perlu Diperbaiki : ${record.needsImprovement.trim()}`);
+  if (record.nextWeekRecommendation.trim()) evalItems.push(`• Rekomendasi      : ${record.nextWeekRecommendation.trim()}`);
+  if (evalItems.length > 0) {
+    lines.push('');
+    lines.push(nextSectionLabel('EVALUASI & TINDAK LANJUT'));
+    lines.push(...evalItems);
+  }
+
+  if (record.specialNote.trim()) {
+    lines.push('');
+    lines.push(nextSectionLabel('CATATAN KHUSUS USTADZAH'));
+    lines.push(record.specialNote.trim());
+  }
+
+  if (readingItems.length === 0 && attitudeItems.length === 0 && evalItems.length === 0 && !record.specialNote.trim()) {
+    lines.push('');
+    lines.push('_Belum ada rincian catatan tambahan untuk pekan ini._');
+  }
+
+  const extraNote = customNote.trim();
+  if (extraNote) {
+    lines.push('');
+    lines.push(nextSectionLabel('PESAN TAMBAHAN'));
+    lines.push(extraNote);
+  }
+
+  lines.push('');
+  lines.push(DIVIDER);
+  lines.push(
+    'Mohon doa dan pendampingan Ayah/Bunda di rumah untuk membantu murajaah ananda. Semoga Allah SWT senantiasa memberkahi ilmu dan semangat belajar ananda. Aamiin.'
+  );
+  if (senderName) {
+    lines.push('');
+    lines.push(`_${senderName}_`);
+  }
+  lines.push("Wassalamu'alaikum Wr. Wb.");
+
+  return lines.join('\n');
+}
+
+export interface SaturdayAllReportOptions {
+  dateKey: string;
+  weekNumber: number;
+  students: Student[];
+  records: WeeklyDevelopmentRecord[];
+  pondokName?: string;
+  ustadzahName?: string;
+  detailed?: boolean;
+  customNote?: string;
+}
+
+export function buildWhatsAppSaturdayAllReport(opts: SaturdayAllReportOptions): string {
+  const {
+    dateKey,
+    weekNumber,
+    students,
+    records,
+    pondokName = "Pondok Qur'an Para Sahabat",
+    ustadzahName = '',
+    detailed = true,
+    customNote = '',
+  } = opts;
+
+  const lines: string[] = [];
+  const dayRecords = records.filter((r) => r.date === dateKey);
+  const studentOrder = new Map<string, number>();
+  students.forEach((s, idx) => studentOrder.set(s.id, s.studentNumber ?? idx + 1));
+
+  const sortedRecords = [...dayRecords].sort((a, b) => {
+    const oa = studentOrder.get(a.studentId) ?? 999;
+    const ob = studentOrder.get(b.studentId) ?? 999;
+    if (oa !== ob) return oa - ob;
+    return a.studentName.localeCompare(b.studentName);
+  });
+
+  const resolvedWeek = sortedRecords[0]?.weekNumber ?? weekNumber;
+  const senderName = (ustadzahName || sortedRecords[0]?.recordedByName || '').trim();
+
+  lines.push("Assalamu'alaikum Wr. Wb.");
+  lines.push('');
+  lines.push('*REKAP CATATAN PERKEMBANGAN MINGGUAN*');
+  lines.push(`*KELAS TAHSIN — ${pondokName.toUpperCase()}*`);
+  lines.push(DIVIDER);
+  lines.push(`Hari/Tgl : ${formatIndonesianDate(dateKey, true)}`);
+  lines.push(`Pekan ke : ${resolvedWeek}`);
+  lines.push(`Tercatat : ${sortedRecords.length}/${students.length} Santri`);
+  lines.push(DIVIDER);
+
+  if (sortedRecords.length === 0) {
+    lines.push('');
+    lines.push('_Belum ada catatan evaluasi Sabtu yang tersimpan pada tanggal ini._');
+  } else {
+    const evalOrder: EvaluationLevel[] = ['SANGAT_BAIK', 'BAIK', 'CUKUP', 'PERLU_BIMBINGAN'];
+    const evalCounts: Record<EvaluationLevel, number> = {
+      SANGAT_BAIK: 0,
+      BAIK: 0,
+      CUKUP: 0,
+      PERLU_BIMBINGAN: 0,
+    };
+    for (const r of sortedRecords) {
+      evalCounts[r.evaluation] += 1;
+    }
+
+    lines.push('');
+    lines.push('*A. RINGKASAN PREDIKAT*');
+    for (const lvl of evalOrder) {
+      if (evalCounts[lvl] > 0) {
+        lines.push(`• ${EVALUATION_META[lvl].label}: ${evalCounts[lvl]} santri`);
+      }
+    }
+
+    lines.push('');
+    lines.push('*B. RINCIAN PER SANTRI*');
+    sortedRecords.forEach((rec, idx) => {
+      const label = EVALUATION_META[rec.evaluation]?.label ?? rec.evaluation;
+      lines.push('');
+      lines.push(`*${idx + 1}. ${toTitleCaseName(rec.studentName)}* — _${label}_`);
+
+      if (detailed) {
+        if (rec.quranReading.trim()) lines.push(`• Bacaan           : ${rec.quranReading.trim()}`);
+        if (rec.fluency.trim()) lines.push(`• Kelancaran       : ${rec.fluency.trim()}`);
+        if (rec.makharijulHuruf.trim()) lines.push(`• Makharijul Huruf : ${rec.makharijulHuruf.trim()}`);
+        if (rec.tajwid.trim()) lines.push(`• Tajwid           : ${rec.tajwid.trim()}`);
+        if (rec.concentration.trim()) lines.push(`• Konsentrasi      : ${rec.concentration.trim()}`);
+        if (rec.discipline.trim()) lines.push(`• Kedisiplinan     : ${rec.discipline.trim()}`);
+        if (rec.attitudeAndAdab.trim()) lines.push(`• Sikap & Adab     : ${rec.attitudeAndAdab.trim()}`);
+        if (rec.masteredSkills.trim()) lines.push(`• Sudah Dikuasai   : ${rec.masteredSkills.trim()}`);
+        if (rec.needsImprovement.trim()) lines.push(`• Perlu Diperbaiki : ${rec.needsImprovement.trim()}`);
+        if (rec.specialNote.trim()) lines.push(`• Catatan Ustadzah : _${rec.specialNote.trim()}_`);
+        if (rec.nextWeekRecommendation.trim()) lines.push(`• Rekomendasi      : ${rec.nextWeekRecommendation.trim()}`);
+      } else {
+        if (rec.quranReading.trim()) lines.push(`• Bacaan : ${rec.quranReading.trim()}`);
+        if (rec.specialNote.trim()) {
+          lines.push(`• Catatan : _${rec.specialNote.trim()}_`);
+        } else if (rec.needsImprovement.trim()) {
+          lines.push(`• Perlu Diperbaiki : ${rec.needsImprovement.trim()}`);
+        }
+        if (rec.nextWeekRecommendation.trim()) {
+          lines.push(`• Rekomendasi : ${rec.nextWeekRecommendation.trim()}`);
+        }
+      }
+
+      if (idx < sortedRecords.length - 1) {
+        lines.push(SUB_DIVIDER);
+      }
+    });
+
+    const recordedIds = new Set(sortedRecords.map((r) => r.studentId));
+    const missingStudents = students.filter((s) => !recordedIds.has(s.id));
+    if (missingStudents.length > 0) {
+      lines.push('');
+      lines.push(
+        `_Belum dievaluasi pekan ini (${missingStudents.length}): ${missingStudents
+          .map((s) => toTitleCaseName(s.name))
+          .join(', ')}._`
+      );
+    }
+  }
+
+  const extraNote = customNote.trim();
+  if (extraNote) {
+    lines.push('');
+    lines.push('*C. CATATAN TAMBAHAN USTADZAH*');
+    lines.push(extraNote);
+  }
+
+  lines.push('');
+  lines.push(DIVIDER);
+  lines.push(
+    'Mohon doa dan pendampingan Ayah/Bunda di rumah untuk membantu murajaah ananda semua. Semoga Allah SWT senantiasa memberkahi ilmu dan semangat belajar mereka. Aamiin.'
+  );
+  if (senderName) {
+    lines.push('');
+    lines.push(`_${senderName}_`);
   }
   lines.push("Wassalamu'alaikum Wr. Wb.");
 

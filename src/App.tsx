@@ -281,6 +281,8 @@ function TahsinShell() {
         <SaturdayDevelopmentPage
           students={data.activeStudents}
           weeklyRecords={data.weeklyRecords}
+          pondokName={data.settings.pondokName}
+          ustadzahName={data.settings.defaultUstadzahName}
           loading={data.loadingStudents || data.loadingWeekly}
           readOnly={isMudir}
           onRefresh={data.refresh}

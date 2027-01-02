@@ -1,8 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarCheck, CheckCircle2, Lock, Save, Search } from 'lucide-react';
+import { CalendarCheck, Check, CheckCircle2, Lock, MessageCircle, Save, Search } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
 import { StudentAvatar } from '../components/StudentAvatar';
+import { SaturdayWhatsAppModal, SaturdayWaMode } from '../components/SaturdayWhatsAppModal';
+import {
+  buildWhatsAppSaturdayStudentReport,
+  copyTextToClipboard,
+} from '../lib/whatsappFormat';
 import { saveWeeklyEvaluation } from '../lib/mutations';
 import {
   formatIndonesianDate,
@@ -24,6 +29,8 @@ const EVAL_OPTIONS: EvaluationLevel[] = ['SANGAT_BAIK', 'BAIK', 'CUKUP', 'PERLU_
 interface SaturdayDevelopmentPageProps {
   students: Student[];
   weeklyRecords: WeeklyDevelopmentRecord[];
+  pondokName?: string;
+  ustadzahName?: string;
   loading: boolean;
   readOnly?: boolean;
   onRefresh?: () => Promise<void> | void;
@@ -32,6 +39,8 @@ interface SaturdayDevelopmentPageProps {
 export function SaturdayDevelopmentPage({
   students,
   weeklyRecords,
+  pondokName,
+  ustadzahName,
   loading,
   readOnly = false,
   onRefresh,
@@ -49,6 +58,20 @@ export function SaturdayDevelopmentPage({
   const [historyFilterStudent, setHistoryFilterStudent] = useState<string>('ALL');
   const [historyFilterDate, setHistoryFilterDate] = useState<string>('ALL');
   const [saving, setSaving] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [waModal, setWaModal] = useState<{
+    open: boolean;
+    mode: SaturdayWaMode;
+    dateKey: string;
+    studentId: string;
+    useDraft: boolean;
+  }>({
+    open: false,
+    mode: 'all',
+    dateKey: todayKey,
+    studentId: '',
+    useDraft: false,
+  });
 
   // 12 evaluation fields
   const [quranReading, setQuranReading] = useState('');
@@ -179,8 +202,85 @@ export function SaturdayDevelopmentPage({
 
   const currentWeekNum = getWeekNumberFromDateKey(todayKey);
 
+  const defaultWaDate = useMemo(() => {
+    if (historyFilterDate !== 'ALL') return historyFilterDate;
+    if (isSaturday && weeklyRecords.some((w) => w.date === todayKey)) return todayKey;
+    return availableDates[0] || todayKey;
+  }, [historyFilterDate, isSaturday, weeklyRecords, todayKey, availableDates]);
+
+  const draftStudentWaRecord = useMemo(() => {
+    if (!selectedStudent) return null;
+    return {
+      date: todayKey,
+      weekNumber: currentWeekNum,
+      studentName: selectedStudent.name,
+      quranReading,
+      fluency,
+      makharijulHuruf,
+      tajwid,
+      concentration,
+      discipline,
+      attitudeAndAdab,
+      masteredSkills,
+      needsImprovement,
+      specialNote,
+      nextWeekRecommendation,
+      evaluation,
+      recordedByName: ustadzahName || profile?.displayName || user?.displayName || '',
+    };
+  }, [
+    selectedStudent,
+    todayKey,
+    currentWeekNum,
+    quranReading,
+    fluency,
+    makharijulHuruf,
+    tajwid,
+    concentration,
+    discipline,
+    attitudeAndAdab,
+    masteredSkills,
+    needsImprovement,
+    specialNote,
+    nextWeekRecommendation,
+    evaluation,
+    ustadzahName,
+    profile?.displayName,
+    user?.displayName,
+  ]);
+
+  const handleQuickCopyStudentWa = async (record: WeeklyDevelopmentRecord) => {
+    const text = buildWhatsAppSaturdayStudentReport({
+      record,
+      pondokName,
+      ustadzahName,
+    });
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
+      setCopiedId(record.id);
+      notify(`Format WA catatan Sabtu ${record.studentName} berhasil disalin.`, 'success');
+      window.setTimeout(() => {
+        setCopiedId((prev) => (prev === record.id ? null : prev));
+      }, 2200);
+    } else {
+      notify('Gagal menyalin otomatis. Silakan gunakan tombol Salin Format WA.', 'error');
+    }
+  };
+
   return (
     <div className="space-y-6">
+      <SaturdayWhatsAppModal
+        open={waModal.open}
+        onClose={() => setWaModal((prev) => ({ ...prev, open: false }))}
+        defaultMode={waModal.mode}
+        defaultDate={waModal.dateKey}
+        defaultStudentId={waModal.studentId}
+        students={students}
+        weeklyRecords={weeklyRecords}
+        draftRecord={waModal.useDraft ? draftStudentWaRecord : null}
+        pondokName={pondokName}
+        ustadzahName={ustadzahName}
+      />
       {/* Header */}
       <section
         className={`rounded-2xl p-6 border ${
@@ -215,36 +315,60 @@ export function SaturdayDevelopmentPage({
             </div>
           </div>
 
-          {!readOnly && (
-            <div className="inline-flex p-1 bg-black/10 rounded-lg self-start shrink-0">
-              <button
-                type="button"
-                onClick={() => setTab('form')}
-                className={`px-3.5 py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                  tab === 'form'
-                    ? 'bg-white text-[#065F46] shadow-xs'
-                    : isSaturday
-                    ? 'text-white/85 hover:text-white'
-                    : 'text-[#52605B] hover:text-[#1C2522]'
-                }`}
-              >
-                Formulir Sabtu
-              </button>
-              <button
-                type="button"
-                onClick={() => setTab('history')}
-                className={`px-3.5 py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                  tab === 'history'
-                    ? 'bg-white text-[#065F46] shadow-xs'
-                    : isSaturday
-                    ? 'text-white/85 hover:text-white'
-                    : 'text-[#52605B] hover:text-[#1C2522]'
-                }`}
-              >
-                Riwayat Pekanan ({weeklyRecords.length})
-              </button>
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-2.5 self-start shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                setWaModal({
+                  open: true,
+                  mode: 'all',
+                  dateKey: defaultWaDate,
+                  studentId: selectedStudentId || students[0]?.id || '',
+                  useDraft: false,
+                })
+              }
+              disabled={students.length === 0}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 ${
+                isSaturday
+                  ? 'bg-[#C59B27] text-[#1C2522] border-[#C59B27] hover:bg-[#D4AD37]'
+                  : 'bg-white text-[#1C2522] border-[#E8DCA8] hover:bg-[#F3E9C9]'
+              }`}
+            >
+              <MessageCircle className="w-4 h-4 shrink-0" />
+              Salin Format WA
+            </button>
+
+            {!readOnly && (
+              <div className="inline-flex p-1 bg-black/10 rounded-lg shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setTab('form')}
+                  className={`px-3.5 py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                    tab === 'form'
+                      ? 'bg-white text-[#065F46] shadow-xs'
+                      : isSaturday
+                      ? 'text-white/85 hover:text-white'
+                      : 'text-[#52605B] hover:text-[#1C2522]'
+                  }`}
+                >
+                  Formulir Sabtu
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTab('history')}
+                  className={`px-3.5 py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                    tab === 'history'
+                      ? 'bg-white text-[#065F46] shadow-xs'
+                      : isSaturday
+                      ? 'text-white/85 hover:text-white'
+                      : 'text-[#52605B] hover:text-[#1C2522]'
+                  }`}
+                >
+                  Riwayat Pekanan ({weeklyRecords.length})
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </section>
 
@@ -342,14 +466,32 @@ export function SaturdayDevelopmentPage({
                         <h3 className="text-base font-bold text-[#1C2522]">{selectedStudent.name}</h3>
                       </div>
                     </div>
-                    <button
-                      type="submit"
-                      disabled={saving}
-                      className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#065F46] text-white text-sm font-semibold rounded-lg hover:bg-[#044634] transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      <Save className="w-4 h-4" />
-                      {saving ? 'Menyimpan...' : existingTodayRecord ? 'Perbarui Catatan' : 'Simpan Evaluasi'}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setWaModal({
+                            open: true,
+                            mode: 'student',
+                            dateKey: todayKey,
+                            studentId: selectedStudent.id,
+                            useDraft: true,
+                          })
+                        }
+                        className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 bg-[#FAF5E4] text-[#1C2522] border border-[#E8DCA8] text-xs font-semibold rounded-lg hover:bg-[#F3E9C9] transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <MessageCircle className="w-4 h-4 text-[#065F46]" />
+                        Salin WA Anak Ini
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={saving}
+                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#065F46] text-white text-sm font-semibold rounded-lg hover:bg-[#044634] transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <Save className="w-4 h-4" />
+                        {saving ? 'Menyimpan...' : existingTodayRecord ? 'Perbarui Catatan' : 'Simpan Evaluasi'}
+                      </button>
+                    </div>
                   </div>
 
                   {/* Evaluation Rating Selector */}
@@ -574,9 +716,32 @@ export function SaturdayDevelopmentPage({
               ))}
             </select>
 
-            <span className="text-xs text-[#72807A] ml-auto tabular-nums">
-              {filteredHistory.length} catatan ditemukan
-            </span>
+            <div className="flex flex-wrap items-center gap-3 ml-auto">
+              <span className="text-xs text-[#72807A] tabular-nums">
+                {filteredHistory.length} catatan ditemukan
+              </span>
+              {availableDates.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setWaModal({
+                      open: true,
+                      mode: 'all',
+                      dateKey: defaultWaDate,
+                      studentId:
+                        historyFilterStudent !== 'ALL'
+                          ? historyFilterStudent
+                          : filteredHistory[0]?.studentId || students[0]?.id || '',
+                      useDraft: false,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#1C2522] bg-[#FAF5E4] border border-[#E8DCA8] rounded-lg hover:bg-[#F3E9C9] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <MessageCircle className="w-4 h-4 text-[#065F46]" />
+                  Salin WA Seluruhnya
+                </button>
+              )}
+            </div>
           </div>
 
           {filteredHistory.length === 0 ? (
@@ -599,9 +764,29 @@ export function SaturdayDevelopmentPage({
                         </p>
                         <h3 className="text-base font-bold text-[#1C2522]">{w.studentName}</h3>
                       </div>
-                      <span className={`text-xs font-bold ${evalMeta.text}`}>
-                        {evalMeta.label}
-                      </span>
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        <span className={`text-xs font-bold ${evalMeta.text}`}>
+                          {evalMeta.label}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleQuickCopyStudentWa(w)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold text-[#065F46] bg-[#ECFDF5] border border-[#C6E8D9] rounded-lg hover:bg-[#DCFCE7] transition-colors cursor-pointer whitespace-nowrap"
+                          title={`Salin format WA untuk ${w.studentName}`}
+                        >
+                          {copiedId === w.id ? (
+                            <>
+                              <Check className="w-3.5 h-3.5" />
+                              Disalin
+                            </>
+                          ) : (
+                            <>
+                              <MessageCircle className="w-3.5 h-3.5" />
+                              Salin WA
+                            </>
+                          )}
+                        </button>
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-2.5 text-xs">
